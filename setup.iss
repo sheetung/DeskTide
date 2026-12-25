@@ -25,7 +25,7 @@ OutputBaseFilename=DeskTide-{#MyAppVersion}-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64compatible
 
@@ -51,5 +51,5 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "taskkill"; Parameters: "/f /im desktide.exe"; Flags: runhidden
-Filename: "taskkill"; Parameters: "/f /im desktide-desktop.exe"; Flags: runhidden
+Filename: "taskkill"; Parameters: "/f /im desktide.exe"; Flags: runhidden; RunOnceId: "KillTray"
+Filename: "taskkill"; Parameters: "/f /im desktide-desktop.exe"; Flags: runhidden; RunOnceId: "KillShell"

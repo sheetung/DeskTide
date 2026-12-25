@@ -19,6 +19,7 @@ const status = {
   record_window_titles: false, notification_title: 'DeskTide',
   notification_message: 'Time to stretch.', notification_error: '', locale: 'zh-CN', theme: 'system',
   paused: false, on_break: false, break_ends_at: '', updated_at: '2026-12-03T09:12:00Z',
+  tracking: { enabled: true, running: true, check_interval_seconds: 5, last_tick: '2026-12-03T09:12:00Z', last_flush: '2026-12-03T09:11:40Z', last_error: '' },
 };
 const hhmm = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const usage = [
@@ -33,6 +34,18 @@ const timeline = [
   [130, 240, 'code.exe', 'foreground_interactive'],
   [240, 300, 'spotify.exe', 'foreground_passive'],
 ].map(([f, t, k, type]) => ({ app_key: k, name: names[k], start: hhmm(f + 510), end: hhmm(t + 510), type }));
+const daily = Array.from({ length: 7 }, (_, i) => ({
+  date: `2026-12-${String(19 + i).padStart(2, '0')}`,
+  foreground_seconds: 1800 + i * 900,
+  interactive_seconds: 1200 + i * 600,
+  passive_seconds: 600 + i * 300,
+  background_seconds: 0,
+  sessions: 5 + i,
+}));
+const sessions = [
+  { id: 1, app_key: 'code.exe', name: 'Visual Studio Code', start: '2026-12-25T09:00:00+08:00', end: '2026-12-25T09:30:00+08:00', seconds: 1800, type: 'foreground_interactive' },
+  { id: 2, app_key: 'code.exe', name: 'Visual Studio Code', start: '2026-12-25T10:00:00+08:00', end: '2026-12-25T10:20:00+08:00', seconds: 1200, type: 'foreground_passive' },
+];
 
 const stats = {
   range: 'today', total_work_seconds: 3120, total_idle_seconds: 1440,
@@ -59,11 +72,42 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/status') return send(status);
   if (url.pathname === '/api/stats') return send(stats);
   if (url.pathname === '/api/app-usage') return send(usage);
+  if (url.pathname === '/api/app-usage/daily') return send(daily);
+  if (url.pathname === '/api/app-usage/hourly') return send(Array.from({ length: 24 }, (_, hour) => ({ hour, foreground_seconds: hour >= 9 && hour < 18 ? 3600 : 0, interactive_seconds: hour >= 9 && hour < 18 ? 2400 : 0, passive_seconds: 0, background_seconds: 0, sessions: hour >= 9 && hour < 18 ? 1 : 0 })));
+  if (url.pathname === '/api/app-sessions') return send(sessions);
   if (url.pathname === '/api/app-timeline') return send(timeline);
   if (url.pathname.startsWith('/api/')) return send({ ok: true, locale: 'zh-CN' });
   const file = url.pathname === '/' ? '/index.html' : url.pathname;
   const full = path.join(dir, file);
   if (!full.startsWith(dir) || !fs.existsSync(full)) { res.writeHead(404); return res.end('nope'); }
+  if (file === '/index.html') {
+    // The control center is Tauri-only: no HTTP API exists, so stub the IPC
+    // bridge before the page scripts run.
+    const mock = `<script>window.__TAURI__ = { window: { getCurrentWindow: () => ({ minimize(){}, toggleMaximize(){}, close(){} }) }, core: { invoke: async (command, args) => {
+      if (command === 'show_main_window') return null;
+      if (command !== 'control_center_request') throw new Error('Unknown command: ' + command);
+      const url = new URL(args.request.path, 'app://desktop');
+      const routes = {
+        '/api/status': ${JSON.stringify(status)},
+        '/api/stats': ${JSON.stringify(stats)},
+        '/api/app-usage': ${JSON.stringify(usage)},
+        '/api/app-usage/daily': ${JSON.stringify(daily)},
+        '/api/app-usage/hourly': ${JSON.stringify(Array.from({ length: 24 }, (_, hour) => ({ hour, foreground_seconds: 0, interactive_seconds: 0, passive_seconds: 0, background_seconds: 0, sessions: 0 })))},
+        '/api/app-sessions': ${JSON.stringify(sessions)},
+        '/api/app-timeline': ${JSON.stringify(timeline)},
+      };
+      let body = routes[url.pathname];
+      if (url.pathname === '/api/config' || url.pathname === '/api/locale') body = { ok: true, locale: 'zh-CN' };
+      if (url.pathname === '/api/action') body = routes['/api/status'];
+      if (url.pathname === '/api/test-notification') body = { message: 'notification sent' };
+      if (url.pathname === '/locales/zh.json') body = ${JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, 'locales/zh.json'), 'utf8')))};
+      if (url.pathname === '/locales/en.json') body = ${JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, 'locales/en.json'), 'utf8')))};
+
+      return body === undefined ? { status: 404, body: { error: 'not found' } } : { status: 200, body };
+    } } };</script>`;
+    const html = fs.readFileSync(full, 'utf8').replace('<head>', '<head>' + mock);
+    return send(html, 'text/html; charset=utf-8');
+  }
   send(fs.readFileSync(full, 'utf8'), types[path.extname(full)] || 'application/octet-stream');
 });
 
@@ -80,7 +124,7 @@ const run = route => new Promise((resolve, reject) => {
 
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 let failed = false;
-for (const route of ['', '#apps', '#settings']) {
+for (const route of ['', '#stats', '#overview', '#apps', '#settings']) {
   const dom = await run(route);
   const toast = dom.match(/id="message"[^>]*>([^<]*)</);
   const shown = toast && toast[1].trim();

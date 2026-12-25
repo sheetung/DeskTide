@@ -35,6 +35,12 @@ jobs:
       - name: Check embedded UI
         run: node scripts/check-ui.mjs
 
+      - name: UI smoke (headless Edge)
+        run: node scripts/ui-smoke.mjs
+
+      - name: UI error capture (headless Edge)
+        run: node scripts/ui-errors.mjs
+
       - name: Run tests
         run: go test ./...
 

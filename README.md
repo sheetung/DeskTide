@@ -118,6 +118,9 @@ powershell -ExecutionPolicy Bypass -File scripts\embed-icon.ps1 -ExePath .\deskt
 
 ## 校验与计划
 - 控制中心界面静态检查：`node scripts/check-ui.mjs`（CI 在 `go test ./...` 之前执行；改动 `internal/web` 后必须重新通过）
+- 真实 DOM 交互冒烟：`node scripts/ui-smoke.mjs`（无头 Edge + Tauri IPC mock，覆盖统计首页、应用明细、总览、应用、设置与双主题）
+- 页面错误捕获：`node scripts/ui-errors.mjs`（5 条路由断言无控制台/页面错误）
+- 竞态检测：`CGO_ENABLED=1 go test -race ./...`（需 gcc/mingw）
 - 当前迭代计划与阶段进度见 [docs/USAGE_STATS_CENTER_PLAN.md](docs/USAGE_STATS_CENTER_PLAN.md)
 
 

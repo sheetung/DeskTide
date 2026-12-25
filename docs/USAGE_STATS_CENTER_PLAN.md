@@ -1,6 +1,6 @@
 # Windows 使用统计中心化 — 重构与第一版计划
 
-> 状态：阶段 0–5 完成；项目更名为 DeskTide（desktide.exe / desktide-desktop.exe / DeskTide-Setup.exe / %LOCALAPPDATA%\DeskTide）
+> 状态：阶段 0–6 完成 — 更名 DeskTide 后完成真实 DOM 交互验证、全量 `-race`、安装包安装/卸载实测
 > 基线：`cb6f9e1`（master，v0.8.0）
 > 目标定位：**本地优先的 Windows 使用统计工具**；久坐提醒降级为提醒能力，不再主导数据模型与界面。
 > 本文件作为后续跟进的唯一计划入口；每完成一项回填勾选，并在文末「变更记录」追加一行。
@@ -167,6 +167,15 @@
 - **验收**：本机从源码到可运行产物的完整链路（Go 构建 + 图标嵌入 + Tauri release + 便携包 + Inno 安装包）已通过；第一版功能点（统计首页、7/30 天、每日趋势、应用排行、应用会话明细、tracking 健康、提醒总览、设置页）已实现并验证。
 - **限制**：未执行 WebView2 页面级自动化交互（点击/截图）；`-race` 仍因本机无 C 编译器的 cgo 环境未运行；Inno 安装包未在本机静默安装执行（只生成 Setup.exe 并核对元数据/打包内容）。
 
+### 阶段 6 — 验证强化与发布收尾（更名后）
+
+- [x] 真实 DOM 级 UI 验证（替代人工 WebView2 点击）：`scripts/ui-smoke.mjs` 用无头 Edge + Tauri IPC mock 校验默认统计页（使用/交互/被动/应用数、每日趋势条、应用排行、可选中按钮、tracking 健康、导航高亮）、`#overview` 提醒仪表盘（状态 chip、倒计时、今日 ribbon、统计摘要）、`#apps`（排行/时间轴/其他页隐藏）、`#settings`（表单/保存态/语言/主题），并新增「点击排行行→应用明细卡片显示会话记录」交互断言；dark/light 两种主题的系统跟随均通过。
+- [x] 页面错误捕获：`scripts/ui-errors.mjs` 为 Tauri-only 前端注入 IPC mock（旧的 HTTP 假设已失效），遍历 `'' / #stats / #overview / #apps / #settings` 五条路由断言控制台/页面无错误。
+- [x] CI 门禁扩展：`.github/workflows/build.yml` 在 `check-ui` 之后新增 `UI smoke (headless Edge)` 与 `UI error capture (headless Edge)` 两步。
+- [x] 竞态检测：安装 WinLibs mingw-w64 gcc 后 `CGO_ENABLED=1 go test -race -count=1 ./...` **全量通过**（此前因缺 C 编译器长期未覆盖）。
+- [x] 安装包实测与告警清理：`setup.iss` 改为 `PrivilegesRequired=lowest`（本机用户安装，适配 HKCU 自启）并为 `[UninstallRun]` 增加 `RunOnceId`；重新编译无警告；`/VERYSILENT` 安装到临时目录验证文件与开始菜单快捷方式，再静默卸载确认清理干净。
+- **验收**：`node scripts/check-ui.mjs`、`scripts/ui-smoke.mjs`、`scripts/ui-errors.mjs` 全通过；`go test -race ./...` 全通过；Inno 编译无警告且安装/卸载实测通过。
+
 ## 4. 第一版 API 草案（供实现时定稿）
 
 ```text
@@ -233,3 +242,4 @@ POST /api/config                     统计与提醒设置（保留）
 | 2026-12-25 | 阶段 4 完成：主统计页新增可点击应用排行→`/api/app-sessions` 应用明细卡片（开始/结束/时长/类型，关闭与 range 联动）；设置页重排为统计/数据→活动检测→提醒→通知→外观；修复 charts.js IIFE 作用域缺陷并加 VM 导出冒烟；check-ui 72 ids/100 keys 通过；安装 VS Build Tools+VCTools、泛化 build-tauri.cmd，实际构建 Go+Tauri release 并冒烟启动窗口；生成便携 zip |
 | 2026-12-25 | 阶段 5 完成：README/设计文档对齐统计中心定位与本地构建步骤；安装 Inno Setup 6.7.3 生成 `dist/DeskTide-0.8.0-Setup.exe`；编译版托盘 exe 管道 RPC 冒烟（7 个端点含 400 校验）通过；全量 Go 测试 + check-ui（72 ids/100 keys/VM 冒烟）通过；阶段 0–5 完成 |
 | 2026-12-25 | 项目整体更名为 DeskTide（sheetung/DeskTide）：Go module desktide、可执行文件 desktide.exe/desktide-desktop.exe、安装包 DeskTide-Setup.exe、数据目录 %LOCALAPPDATA%\DeskTide、协议 desktide://、AppUserModelID DeskTide.App、图标/安装脚本/CI/版本检查/文案与文档同步；无用户存量，不保留旧版兼容迁移层；全量测试与 UI 检查通过 |
+| 2026-12-25 | 阶段 6 完成：更名后补齐真实 DOM 验证（ui-smoke 覆盖统计首页/应用明细交互/总览/应用/设置与双主题；ui-errors 覆盖 5 条路由零错误）、CI 增加两步 UI 门禁、安装 WinLibs gcc 后全量 `go test -race ./...` 通过、`setup.iss` 去掉告警并实测静默安装/卸载 |

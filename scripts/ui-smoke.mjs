@@ -21,6 +21,7 @@ const status = {
   record_window_titles: false, notification_title: 'DeskTide',
   notification_message: 'Time to stretch.', notification_error: '', locale: 'zh-CN', theme: 'system',
   paused: false, on_break: false, break_ends_at: '', updated_at: '2026-12-03T09:12:00Z',
+  tracking: { enabled: true, running: true, check_interval_seconds: 5, last_tick: '2026-12-03T09:12:00Z', last_flush: '2026-12-03T09:11:40Z', last_error: '' },
 };
 const hhmm = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const usage = [
@@ -36,6 +37,18 @@ const timeline = [
   [130, 240, 'code.exe', 'foreground_interactive'],
   [240, 300, 'spotify.exe', 'foreground_passive'],
 ].map(([from, to, key, type]) => ({ app_key: key, name: names[key], start: hhmm(from + 510), end: hhmm(to + 510), type }));
+const daily = Array.from({ length: 7 }, (_, i) => ({
+  date: `2026-12-${String(19 + i).padStart(2, '0')}`,
+  foreground_seconds: 1800 + i * 900,
+  interactive_seconds: 1200 + i * 600,
+  passive_seconds: 600 + i * 300,
+  background_seconds: 0,
+  sessions: 5 + i,
+}));
+const sessions = [
+  { id: 1, app_key: 'code.exe', name: 'Visual Studio Code', start: '2026-12-25T09:00:00+08:00', end: '2026-12-25T09:30:00+08:00', seconds: 1800, type: 'foreground_interactive' },
+  { id: 2, app_key: 'code.exe', name: 'Visual Studio Code', start: '2026-12-25T10:00:00+08:00', end: '2026-12-25T10:20:00+08:00', seconds: 1200, type: 'foreground_passive' },
+];
 
 const stats = {
   range: 'today', total_work_seconds: 3120, total_idle_seconds: 1440,
@@ -68,6 +81,9 @@ window.__TAURI__ = {
       '/api/status': ${JSON.stringify(status)},
       '/api/stats': ${JSON.stringify(stats)},
       '/api/app-usage': ${JSON.stringify(usage)},
+      '/api/app-usage/daily': ${JSON.stringify(daily)},
+      '/api/app-usage/hourly': ${JSON.stringify(Array.from({ length: 24 }, (_, hour) => ({ hour, foreground_seconds: hour >= 9 && hour < 18 ? 3600 : 0, interactive_seconds: hour >= 9 && hour < 18 ? 2400 : 0, passive_seconds: 0, background_seconds: 0, sessions: hour >= 9 && hour < 18 ? 1 : 0 })))},
+      '/api/app-sessions': ${JSON.stringify(sessions)},
       '/api/app-timeline': ${JSON.stringify(timeline)},
     };
     let body = routes[url.pathname];
@@ -92,7 +108,7 @@ function testPage(route) {
 
 const run = route => runThemed(route, 'dark', false);
 
-async function runThemed(route, scheme, verifyTheme = true) {
+async function runThemed(route, scheme, verifyTheme = true, afterReady = null) {
   const profile = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'sr-theme-'));
   const probe = path.join(profile, 'DevToolsActivePort');
   const child = spawn(edge, ['--headless=new', '--disable-gpu', '--allow-file-access-from-files', '--remote-debugging-port=0',
@@ -129,14 +145,23 @@ async function runThemed(route, scheme, verifyTheme = true) {
     await call('Page.navigate', { url: testPage(route).url });
     let ready = false;
     for (let i = 0; i < 50; i++) {
+      const statsRoute = route === '' || route === '#stats';
       const probe = await call('Runtime.evaluate', { expression: route === '#apps'
         ? `document.querySelector('#appUsageList')?.children.length > 0`
-        : `document.querySelector('#statusChip')?.textContent === '计时中'`, returnByValue: true });
+        : statsRoute
+          ? `document.querySelector('#statusChip')?.textContent === '计时中' && document.querySelector('#usageTotalValue')?.textContent !== '—'`
+          : `document.querySelector('#statusChip')?.textContent === '计时中'`, returnByValue: true });
       if (probe.result.result.value) { ready = true; break; }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!ready) {
       throw new Error('page did not finish IPC loading');
+    }
+    if (afterReady) {
+      await call('Runtime.evaluate', { expression: afterReady });
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const after = await call('Runtime.evaluate', { expression: 'document.documentElement.outerHTML', returnByValue: true });
+      return after.result.result.value;
     }
     const before = await call('Runtime.evaluate', { expression: 'document.documentElement.outerHTML', returnByValue: true });
     if (!verifyTheme) return before.result.result.value;
@@ -172,7 +197,30 @@ const check = (name, dom, probes) => {
   }
 };
 try {
-  const overview = await run('');
+  const stats = await run('');
+  check('stats (default)', stats, [
+    ['usage total filled', /id="usageTotalValue">[0-9]/],
+    ['interactive total filled', /id="usageInteractiveValue">[0-9]/],
+    ['passive total filled', /id="usagePassiveValue">[0-9]/],
+    ['app count filled', /id="usageAppsValue">[1-9]/],
+    ['daily trend bars', /class="usage-daily-bars"/],
+    ['daily trend stacked columns', /usage-day-stack/],
+    ['ranking rows', /id="usageRankingList"[\s\S]{0,600}Visual Studio Code/],
+    ['ranking selectable buttons', /class="usage-rank-button"/],
+    ['tracking health ok', /id="trackingHint"[^>]*>后台采集正常/],
+    ['nav marks stats', /data-nav="stats" aria-current="page"/],
+    ['no error toast', /id="message"[^>]*hidden/],
+  ]);
+
+  const detail = await runThemed('', 'dark', false, `document.querySelector('.usage-rank-button')?.click()`);
+  check('app detail', detail, [
+    ['detail card shown', /id="appDetailCard"(?![^>]*\shidden)/],
+    ['session rows rendered', /class="app-session-row"/],
+    ['session duration rendered', /class="app-session-duration"/],
+    ['selected row pressed', /class="usage-rank-button"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*class="usage-rank-button"/],
+  ]);
+
+  const overview = await run('#overview');
   check('overview', overview, [
     ['status chip rendered', /id="statusChip"[^>]*>计时中</],
     ['remaining clock filled', /id="remainingValue" class="display">19:40</],
