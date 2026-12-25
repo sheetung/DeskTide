@@ -176,6 +176,14 @@
 - [x] 安装包实测与告警清理：`setup.iss` 改为 `PrivilegesRequired=lowest`（本机用户安装，适配 HKCU 自启）并为 `[UninstallRun]` 增加 `RunOnceId`；重新编译无警告；`/VERYSILENT` 安装到临时目录验证文件与开始菜单快捷方式，再静默卸载确认清理干净。
 - **验收**：`node scripts/check-ui.mjs`、`scripts/ui-smoke.mjs`、`scripts/ui-errors.mjs` 全通过；`go test -race ./...` 全通过；Inno 编译无警告且安装/卸载实测通过。
 
+## 3.9 参考调研（macOS 开源）
+
+- 调研文档：[DESIGN_REFERENCE_MACOS.md](DESIGN_REFERENCE_MACOS.md)
+- 主参考 **Dayflow**（JerryZLiu/Dayflow，7.6k★，MIT，macOS 专属自动工作日志）：Timeline / Daily / Weekly / Chat / Flow / Agents / Settings 的页面结构；Weekly 的 focus heatmap、treemap、sankey、donut、context shift/distraction、周环比、highlights、suggestions、application interactions；分类 chip 筛选；Markdown 导出。
+- 辅助参考 **ActivityWatch**（20.2k★，MPL-2.0，跨平台）：Activity/Timeline/Trends/Report/Category builder/Stopwatch/Search 的看板结构。
+- 下一版候选（见文档 §6）：P0 今日时间线 + 日期导航 + 应用分类筛选；P1 周回顾页（focus heatmap/treemap/donut/context shift/周环比/highlights/导出）；P2 搜索、对比。
+- 明确不做：屏幕录制与 AI 语义摘要（Dayflow 的截屏/AI 路径不引入）。
+
 ## 4. 第一版 API 草案（供实现时定稿）
 
 ```text
@@ -243,3 +251,4 @@ POST /api/config                     统计与提醒设置（保留）
 | 2026-12-25 | 阶段 5 完成：README/设计文档对齐统计中心定位与本地构建步骤；安装 Inno Setup 6.7.3 生成 `dist/DeskTide-0.8.0-Setup.exe`；编译版托盘 exe 管道 RPC 冒烟（7 个端点含 400 校验）通过；全量 Go 测试 + check-ui（72 ids/100 keys/VM 冒烟）通过；阶段 0–5 完成 |
 | 2026-12-25 | 项目整体更名为 DeskTide（sheetung/DeskTide）：Go module desktide、可执行文件 desktide.exe/desktide-desktop.exe、安装包 DeskTide-Setup.exe、数据目录 %LOCALAPPDATA%\DeskTide、协议 desktide://、AppUserModelID DeskTide.App、图标/安装脚本/CI/版本检查/文案与文档同步；无用户存量，不保留旧版兼容迁移层；全量测试与 UI 检查通过 |
 | 2026-12-25 | 阶段 6 完成：更名后补齐真实 DOM 验证（ui-smoke 覆盖统计首页/应用明细交互/总览/应用/设置与双主题；ui-errors 覆盖 5 条路由零错误）、CI 增加两步 UI 门禁、安装 WinLibs gcc 后全量 `go test -race ./...` 通过、`setup.iss` 去掉告警并实测静默安装/卸载 |
+| 2026-12-26 | 新增 macOS 开源参考调研 `docs/DESIGN_REFERENCE_MACOS.md`：主参考 Dayflow（7.6k★/MIT，Timeline/Daily/Weekly 页面结构与指标）、辅参考 ActivityWatch（20.2k★）；给出 DeskTide 下一版 P0 今日时间线/日期导航/应用分类，P1 周回顾（focus heatmap/treemap/donut/context shift/周环比/highlights/导出）的落地建议 |
