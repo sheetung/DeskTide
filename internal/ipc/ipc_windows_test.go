@@ -70,6 +70,23 @@ func TestDesktopPipeRequestsAndActions(t *testing.T) {
 	if missing.Status != 404 {
 		t.Fatalf("browser page route must not exist: %s", missing.Body)
 	}
+
+	// A malformed frame on the same connection answers 400 and leaves the
+	// stream usable; the next valid request must still be served.
+	if _, err := client.Write([]byte("{not-json}\n")); err != nil {
+		t.Fatalf("write malformed frame: %v", err)
+	}
+	var bad webui.Response
+	if err := json.NewDecoder(client.reader).Decode(&bad); err != nil {
+		t.Fatalf("read malformed-frame response: %v", err)
+	}
+	if bad.Status != 400 || !strings.Contains(string(bad.Body), "invalid json") {
+		t.Fatalf("malformed frame: status=%d body=%s", bad.Status, bad.Body)
+	}
+	after := requestForTest(t, client, webui.Request{Method: "GET", Path: "/api/status"})
+	if after.Status != 200 {
+		t.Fatalf("connection must survive a malformed frame: %s", after.Body)
+	}
 }
 
 type testClient struct {

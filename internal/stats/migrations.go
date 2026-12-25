@@ -7,7 +7,7 @@ import (
 )
 
 // currentSchemaVersion is the PRAGMA user_version this build migrates to.
-const currentSchemaVersion = 2
+const currentSchemaVersion = 3
 
 // migrate upgrades the database schema in place. Historical data is preserved:
 // every step is additive (new tables, new columns with defaults).
@@ -102,6 +102,16 @@ func (s *Store) migrateStep(from int) error {
 		}
 	case 1:
 		if _, err := tx.Exec(`ALTER TABLE app_settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'`); err != nil {
+			return err
+		}
+	case 2:
+		// v3 records which wall-clock day a session passed to Record covers,
+		// so Flush can attribute it to its local day even across DST changes.
+		// Additive: existing rows fall back to the started_at date in queries.
+		if _, err := tx.Exec(`ALTER TABLE application_sessions ADD COLUMN local_date TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_app_sessions_date ON application_sessions(local_date)`); err != nil {
 			return err
 		}
 	default:

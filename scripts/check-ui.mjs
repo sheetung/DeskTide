@@ -51,5 +51,55 @@ try {
 } catch (e) {
   fail(`cross-script scope: ${e.message}`);
 }
+
+// Stage 3 contract: the statistics page is the default landing view, the
+// sidebar exposes it first, and the four ranges exist. New parameterized
+// usage endpoints must be used without the old no-argument forms.
+for (const token of ['data-page="stats"', 'data-nav="stats"', 'data-range="today"', 'data-range="7d"', 'data-range="30d"', 'id="usageDailyChart"', 'id="usageRankingList"', 'id="usageTotalValue"', 'id="trackingHint"']) {
+  if (!html.includes(token)) fail(`stats page missing ${token}`);
+}
+const desktop = fs.readFileSync(path.join(dir, 'desktop.js'), 'utf8');
+if (!/page\s*=\s*\['overview','apps','settings'\]\s*\??.*stats/.test(desktop)) {
+  fail('route() does not default to stats');
+}
+const charts = fs.readFileSync(path.join(dir, 'charts.js'), 'utf8');
+if (!charts.includes('/api/app-usage?${') && !charts.includes('/api/app-usage/daily?')) {
+  fail('charts.js does not call parameterized usage endpoints');
+}
+for (const src of [desktop, charts]) {
+  if (src.includes("read('/api/app-usage')") || src.includes('read("/api/app-usage")')) {
+    fail('charts.js still makes a no-argument usage call');
+  }
+}
+if (!desktop.includes('data-range-i18n') || !desktop.includes('renderTracking')) {
+  fail('desktop.js missing range i18n or tracking health rendering');
+}
+// Stage 4: app detail (sessions) lives on the primary stats view; settings
+// put statistics/local data and activity detection ahead of reminder config.
+for (const token of ['id="appDetailCard"', 'id="appSessionList"', 'id="appDetailClose"', 'data-range="30d"']) {
+  if (!html.includes(token)) fail(`stage 4 stats detail missing ${token}`);
+}
+const settingsOrder = ['data-i18n="localData"', 'data-i18n="activitySettingsTitle"', 'data-i18n="settingsTitle"', 'data-i18n="notifications"', 'data-i18n="appearance"'].map((k) => html.indexOf(k));
+for (let i = 1; i < settingsOrder.length; i++) {
+  if (settingsOrder[i] <= settingsOrder[i - 1] || settingsOrder[i - 1] < 0) fail('settings order: statistics/data and activity must precede reminder/notifications');
+}
+if (!charts.includes('refreshAppSessions') || !charts.includes('/api/app-sessions?')) {
+  fail('charts.js missing app session detail wiring');
+}
+// Run the classic bundle in a minimal VM to catch accidental top-level/IIFE scope
+// breaks that plain syntax checks miss.
+try {
+  const sandbox = { window: {}, document: { addEventListener() {}, getElementById() { return null; }, querySelectorAll() { return []; }, documentElement: {} }, console, Intl, Date, Math, JSON, Map, WeakMap, Set, Number, String, Array, Object, Error, Promise, setTimeout, clearTimeout };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  for (const f of order) {
+    if (f === 'charts.js' || f === 'stats-view.js') vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f });
+  }
+  for (const name of ['refreshUsageView', 'refreshAppSessions', 'dateRangeFor']) {
+    if (typeof sandbox.window[name] !== 'function') fail(`charts.js did not export ${name} (scope regression)`);
+  }
+} catch (e) {
+  fail(`charts runtime smoke: ${e.message}`);
+}
 console.log(failed ? 'UI CHECK FAILED' : `UI CHECK OK — ${ids.size} ids, ${htmlKeys.size} keys, ${jsFiles.length} scripts`);
 process.exit(failed ? 1 : 0);

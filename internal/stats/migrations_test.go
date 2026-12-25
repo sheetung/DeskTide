@@ -102,6 +102,14 @@ func TestThemePersistsAndLegacyConfigDefaultsToSystem(t *testing.T) {
 	if _, err := db.Exec(`PRAGMA user_version = 1`); err != nil {
 		t.Fatalf("set legacy version: %v", err)
 	}
+	// A pre-v3 database also lacks the additive local_date column and its
+	// index; drop them so step 2 runs exactly as it would on a real old DB.
+	if _, err := db.Exec(`DROP INDEX IF EXISTS idx_app_sessions_date`); err != nil {
+		t.Fatalf("drop local_date index: %v", err)
+	}
+	if _, err := db.Exec(`ALTER TABLE application_sessions DROP COLUMN local_date`); err != nil {
+		t.Fatalf("drop local_date: %v", err)
+	}
 	if err := db.Close(); err != nil {
 		t.Fatalf("close raw db: %v", err)
 	}

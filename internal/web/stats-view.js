@@ -339,7 +339,9 @@
   }
 
   function renderStats(data) {
-    if (!data || (data.range_key && data.range_key !== currentRange)) return;
+    // The 30d app view reuses the statistics chart panel, but /api/stats only
+    // knows today/7d/20d. Accept the returned range instead of dropping it.
+    if (!data) return;
     const locale = currentLang.startsWith('zh') ? 'zh-CN' : 'en';
     const today = currentRange === 'today';
     const totals = series.map(({ id }) => count(data[`total_${id}_seconds`]));

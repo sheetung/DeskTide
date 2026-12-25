@@ -23,7 +23,16 @@ func Serve(stream io.ReadWriter, application *app.App) error {
 	for scanner.Scan() {
 		var request webui.Request
 		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
-			return fmt.Errorf("read desktop request: %w", err)
+			// One malformed request must not tear down the persistent connection:
+			// answer it with a 400 so the desktop shell can surface the error and
+			// keep serving the next frame.
+			if writeErr := encoder.Encode(webui.Response{
+				Status: 400,
+				Body:   json.RawMessage(`{"error":"invalid json"}`),
+			}); writeErr != nil {
+				return fmt.Errorf("write desktop error response: %w", writeErr)
+			}
+			continue
 		}
 		if err := encoder.Encode(server.Handle(request)); err != nil {
 			return fmt.Errorf("write desktop response: %w", err)

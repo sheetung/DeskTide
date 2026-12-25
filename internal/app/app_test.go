@@ -2,7 +2,9 @@ package app
 
 import (
 	"testing"
+	"time"
 
+	"stand-reminder/internal/activity"
 	"stand-reminder/internal/config"
 )
 
@@ -59,5 +61,43 @@ func TestMergeConfigDefaultsExplicitValuesWin(t *testing.T) {
 	merged := mergeConfigDefaults(current, incoming)
 	if merged.DetectionMode != "lenient" || merged.IdleThresholdSeconds != 300 {
 		t.Fatalf("explicit values must win: %+v", merged)
+	}
+}
+
+// A logoff ends the current session, but it is not a lock: the workstation
+// might stay unlocked afterwards, and a stale locked flag would stick until
+// an unlock event that may never arrive.
+func TestApplyEventLogoffDoesNotMarkLocked(t *testing.T) {
+	app := &App{}
+	app.applyEvent(activity.Event{Kind: activity.KindLogoff, At: time.Now().UnixNano()})
+	if app.sysLocked {
+		t.Fatal("logoff must not set sysLocked")
+	}
+}
+
+// After a logoff the next session must not inherit a locked state from the
+// previous one; locking and then logging off should leave sysLocked clear.
+func TestApplyEventLogoffAfterLockClearsLocked(t *testing.T) {
+	app := &App{}
+	app.applyEvent(activity.Event{Kind: activity.KindLock, At: time.Now().UnixNano()})
+	if !app.sysLocked {
+		t.Fatal("lock must set sysLocked")
+	}
+	app.applyEvent(activity.Event{Kind: activity.KindLogoff, At: time.Now().UnixNano()})
+	if app.sysLocked {
+		t.Fatal("logoff must clear sysLocked")
+	}
+}
+
+// A real lock still marks the session as locked and only unlock clears it.
+func TestApplyEventLockSetsAndUnlockClears(t *testing.T) {
+	app := &App{}
+	app.applyEvent(activity.Event{Kind: activity.KindLock, At: time.Now().UnixNano()})
+	if !app.sysLocked {
+		t.Fatal("lock must set sysLocked")
+	}
+	app.applyEvent(activity.Event{Kind: activity.KindUnlock, At: time.Now().UnixNano()})
+	if app.sysLocked {
+		t.Fatal("unlock must clear sysLocked")
 	}
 }

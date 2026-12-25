@@ -158,3 +158,119 @@ fieldset.card legend { margin-bottom: 12px; padding: 0; float: none; }
   .workspace { grid-row: 2; grid-template-rows: 40px minmax(0, 1fr); }
   .page-head { flex-direction: column; align-items: flex-start; }
 }
+
+
+/* ---- usage source (data-page="stats") ---- */
+.tracking-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  padding: 2px 9px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--bs-secondary-color);
+  white-space: nowrap;
+}
+.tracking-hint::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bs-secondary-color);
+}
+.tracking-hint.ok { color: var(--state-work); border-color: color-mix(in srgb, var(--state-work) 45%, transparent); }
+.tracking-hint.ok::before { background: var(--state-work); }
+.tracking-hint.error { color: var(--state-break); border-color: color-mix(in srgb, var(--state-break) 50%, transparent); }
+.tracking-hint.error::before { background: var(--state-break); }
+
+.usage-daily-chart { min-height: 180px; }
+.usage-daily-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  min-height: 150px;
+  height: 170px;
+  padding: 6px 2px 0;
+  overflow-x: auto;
+}
+.usage-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 16px;
+  height: 100%;
+  font-size: 10px;
+  color: var(--bs-secondary-color);
+  font-variant-numeric: tabular-nums;
+}
+.usage-day-value { min-height: 13px; white-space: nowrap; }
+.usage-day-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+  max-width: 26px;
+  border-radius: 3px 3px 0 0;
+  overflow: hidden;
+  background: var(--bs-tertiary-bg);
+}
+.usage-day-seg { display: block; width: 100%; min-height: 1px; }
+.usage-day-seg.interactive, .usage-key.interactive::before { background: var(--state-work); }
+.usage-day-seg.passive, .usage-key.passive::before { background: var(--state-idle); }
+.usage-day-label { white-space: nowrap; }
+.usage-daily-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--bs-secondary-color); }
+.usage-key { display: inline-flex; align-items: center; gap: 6px; }
+.usage-key::before { content: ''; width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.usage-rank-row {
+  display: block;
+  padding: 0;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+.usage-rank-row:last-child { border-bottom: 0; }
+.usage-rank-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.usage-rank-name { font-size: 14px; font-weight: 550; overflow-wrap: anywhere; color: var(--bs-emphasis-color); }
+.usage-rank-detail { font-size: 12px; color: var(--bs-secondary-color); }
+.usage-rank-bar { display: block; height: 8px; border-radius: 4px; background: var(--bs-tertiary-bg); overflow: hidden; }
+.usage-rank-fill { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.usage-rank-fill[data-series="s1"] { background: var(--state-work); }
+.usage-rank-fill[data-series="s2"] { background: var(--state-idle); }
+.usage-rank-duration { font-size: 13px; font-weight: 550; white-space: nowrap; color: var(--bs-emphasis-color); }
+#usageRankingList .charts-empty { padding: 16px 0; text-align: center; }
+
+.usage-rank-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(60px, 2fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.usage-rank-button:hover, .usage-rank-button:focus-visible { background: var(--control-hover); }
+.usage-rank-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.usage-rank-button[aria-pressed="true"] { background: var(--control-active); }
+.app-session-list { display: grid; gap: 2px; }
+.app-session-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.4fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--bs-border-color);
+  font-size: 13px;
+}
+.app-session-row:last-child { border-bottom: 0; }
+.app-session-time { font-variant-numeric: tabular-nums; color: var(--bs-body-color); }
+.app-session-duration { font-weight: 550; color: var(--bs-emphasis-color); white-space: nowrap; }
+.app-session-type { color: var(--bs-secondary-color); white-space: nowrap; }
+#appDetailClose { font-size: 12px; }

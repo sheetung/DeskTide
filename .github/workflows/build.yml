@@ -27,6 +27,14 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check embedded UI
+        run: node scripts/check-ui.mjs
+
       - name: Run tests
         run: go test ./...
 

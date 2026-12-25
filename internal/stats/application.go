@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -20,31 +21,25 @@ const FlushInterval = 20 * time.Second
 
 // AppRecord is one registered application.
 type AppRecord struct {
-	ID        int64
-	AppKey    string
-	Name      string
-	ExePath   string
+	ID      int64
+	AppKey  string
+	Name    string
+	ExePath string
 }
 
-// AppUsage is per-application usage for one day.
-type AppUsage struct {
-	AppKey       string `json:"app_key"`
-	Name         string `json:"name"`
-	FrontSeconds int64  `json:"foreground_seconds"`
-	InterSeconds int64  `json:"interactive_seconds"`
-	PassSeconds  int64  `json:"passive_seconds"`
-	Sessions     int    `json:"sessions"`
-}
+// AppUsage is the legacy alias for AppUsageRow (per-application usage over a
+// date range; a single day is the degenerate range From == To).
+type AppUsage = AppUsageRow
 
 // AppStore persists application sessions. All writes go through the same
 // mutex as the main Store because they share one SQLite connection.
 type AppStore struct {
-	mu        sync.Mutex
-	store     *Store
-	appIDs    map[string]int64
-	pending   []pendingSession
+	mu         sync.Mutex
+	store      *Store
+	appIDs     map[string]int64
+	pending    []pendingSession
 	flushTimer *time.Timer
-	now       func() time.Time
+	now        func() time.Time
 }
 
 type pendingSession struct {
@@ -56,6 +51,11 @@ type pendingSession struct {
 	end    time.Time
 	ms     int64
 	typ    string
+	// day is the local wall-clock date the caller attributed this slice to.
+	// It is fixed at Record time (before midnight for the pre-midnight slice,
+	// the next day for the post-midnight slice) and wins over deriving the day
+	// from start during Flush.
+	day string
 }
 
 func NewAppStore(store *Store) *AppStore {
@@ -65,17 +65,28 @@ func NewAppStore(store *Store) *AppStore {
 
 // Record queues a session for the next flush. Non-blocking; queue growth is
 // bounded by flushInterval and realistic switch rates.
-func (a *AppStore) Record(appKey, name, exe string, pid uint32, start, end time.Time, sessionType string) {
+func (a *AppStore) Record(appKey, name, exe string, pid uint32, start, end time.Time, sessionType string, day ...string) {
 	if appKey == "" || !end.After(start) {
 		return
+	}
+	localDay := ""
+	if len(day) > 0 {
+		localDay = day[0]
+	}
+	if localDay == "" {
+		// A single Record call may span midnight when a caller does not split
+		// it first; store it under the last local day it overlaps so an
+		// incremental rebuild of that day picks it up.
+		localDay = sessionDateForRange(start, end, a.loc())
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.pending = append(a.pending, pendingSession{
 		appKey: appKey, name: name, exe: exe, pid: pid,
 		start: start, end: end,
-		ms:     end.Sub(start).Milliseconds(),
-		typ:    sessionType,
+		ms:  end.Sub(start).Milliseconds(),
+		typ: sessionType,
+		day: localDay,
 	})
 }
 
@@ -104,35 +115,69 @@ func (a *AppStore) flushLocked() error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
+	// Re-queueing a batch that did not commit is essential: every early return
+	// before Commit (begin, insert, daily summary) must keep those sessions for
+	// the next flush, or they are silently lost.
+	requeue := func() { a.pending = append(batch, a.pending...) }
+
 	tx, err := store.db.Begin()
 	if err != nil {
-		a.pending = append(a.pending, batch...) // retry next flush
+		requeue()
 		return fmt.Errorf("begin app flush: %w", err)
 	}
 	defer rollback(tx)
 
+	loc := a.loc()
+	touched := map[string]bool{}
 	for _, p := range batch {
 		appID, err := a.ensureAppTx(tx, p.appKey, p.name, p.exe)
 		if err != nil {
+			requeue()
 			return err
 		}
 
+		day := sessionLocalDate(p, loc)
 		_, err = tx.Exec(`
 			INSERT INTO application_sessions
-				(application_id, pid, started_at, ended_at, duration_ms, activity_type, source)
-			VALUES (?, ?, ?, ?, ?, ?, 'win_event')
-		`, appID, p.pid, formatTime(p.start), formatTime(p.end), p.ms, p.typ)
+				(application_id, pid, started_at, ended_at, duration_ms, activity_type, source, local_date)
+			VALUES (?, ?, ?, ?, ?, ?, 'win_event', ?)
+		`, appID, p.pid, formatTime(p.start), formatTime(p.end), p.ms, p.typ, day)
 		if err != nil {
+			requeue()
 			return fmt.Errorf("insert application session: %w", err)
 		}
+		seq := SplitSessionAcrossDays(startEnd{start: p.start, end: p.end}, loc)
+		for _, span := range seq {
+			touched[span.date] = true
+		}
+	}
 
-		if err := a.bumpDailySummaryTx(tx, p, appID); err != nil {
+	// Rebuild the daily roll-up for every day the batch touched from the
+	// detail rows, so a session that crosses midnight is attributed by its
+	// real overlap on each day instead of by its start date alone.
+	if len(touched) > 0 {
+		days := make([]string, 0, len(touched))
+		for d := range touched {
+			days = append(days, d)
+		}
+		sort.Strings(days)
+		buckets := make([]dayBucket, 0, len(days))
+		for _, d := range days {
+			start, end, err := dayWindow(d, loc)
+			if err != nil {
+				requeue()
+				return err
+			}
+			buckets = append(buckets, dayBucket{Date: d, Start: start, End: end})
+		}
+		if err := rebuildSummariesTx(tx, buckets); err != nil {
+			requeue()
 			return err
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		a.pending = append(a.pending, batch...)
+		requeue()
 		return fmt.Errorf("commit app flush: %w", err)
 	}
 	return nil
@@ -182,73 +227,6 @@ func (a *AppStore) ensureAppTx(tx *sql.Tx, appKey, name, exe string) (int64, err
 	return id, nil
 }
 
-// bumpDailySummaryTx accumulates the session into the per-day per-app summary.
-func (a *AppStore) bumpDailySummaryTx(tx *sql.Tx, p pendingSession, appID int64) error {
-	day := p.start.Format("2006-01-02")
-	seconds := int64(p.ms / 1000)
-	if seconds <= 0 {
-		return nil
-	}
-
-	interactive, passive := int64(0), int64(0)
-	front := seconds
-	if p.typ == "foreground_interactive" {
-		interactive = seconds
-	} else if p.typ == "foreground_passive" {
-		passive = seconds
-	}
-
-	_, err := tx.Exec(`
-		INSERT INTO application_daily_summary
-			(date, application_id, foreground_seconds, interactive_seconds, passive_seconds, background_media_seconds, session_count)
-		VALUES (?, ?, ?, ?, ?, 0, 1)
-		ON CONFLICT(date, application_id) DO UPDATE SET
-			foreground_seconds = foreground_seconds + ?,
-			interactive_seconds = interactive_seconds + ?,
-			passive_seconds = passive_seconds + ?,
-			session_count = session_count + 1
-	`, day, appID, front, interactive, passive, front, interactive, passive)
-	if err != nil {
-		return fmt.Errorf("bump daily summary: %w", err)
-	}
-	return nil
-}
-
-// Usage returns per-application usage for the given day, sorted by
-// foreground time descending.
-func (a *AppStore) Usage(day string) ([]AppUsage, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	a.store.mu.Lock()
-	defer a.store.mu.Unlock()
-
-	rows, err := a.store.db.Query(`
-		SELECT app.app_key, app.name,
-			SUM(s.foreground_seconds), SUM(s.interactive_seconds),
-			SUM(s.passive_seconds), SUM(s.session_count)
-		FROM application_daily_summary s
-		JOIN applications app ON app.id = s.application_id
-		WHERE s.date = ?
-		GROUP BY s.application_id
-		ORDER BY SUM(s.foreground_seconds) DESC
-	`, day)
-	if err != nil {
-		return nil, fmt.Errorf("query app usage: %w", err)
-	}
-	defer rows.Close()
-
-	var out []AppUsage
-	for rows.Next() {
-		var u AppUsage
-		if err := rows.Scan(&u.AppKey, &u.Name, &u.FrontSeconds, &u.InterSeconds, &u.PassSeconds, &u.Sessions); err != nil {
-			return nil, fmt.Errorf("scan app usage: %w", err)
-		}
-		out = append(out, u)
-	}
-	return out, rows.Err()
-}
-
 // TimelineEntry is one line of the application activity timeline.
 type TimelineEntry struct {
 	Start  string `json:"start"`
@@ -258,12 +236,19 @@ type TimelineEntry struct {
 	Type   string `json:"type"`
 }
 
-// Timeline returns the day's application sessions merged for display,
-// as local-time HH:MM strings.
+// Timeline returns the day's application sessions merged for display, as
+// local-time HH:MM strings. The query window is the real local-day span and
+// overlaps midnight, so a session coming in from the previous day shows the
+// part that falls on this day (clipped at 00:00..24:00 bounds).
 func (a *AppStore) Timeline(day string, maxGap time.Duration) ([]TimelineEntry, error) {
+	loc := a.loc()
+	start, end, err := dayWindow(day, loc)
+	if err != nil {
+		return nil, err
+	}
+
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 
@@ -271,9 +256,9 @@ func (a *AppStore) Timeline(day string, maxGap time.Duration) ([]TimelineEntry, 
 		SELECT s.started_at, s.ended_at, app.app_key, app.name, s.activity_type
 		FROM application_sessions s
 		JOIN applications app ON app.id = s.application_id
-		WHERE s.started_at >= ? AND s.started_at < ?
-		ORDER BY s.started_at ASC
-	`, day+"T00:00:00", day+"T24:00:00")
+		WHERE s.ended_at > ? AND s.started_at < ?
+		ORDER BY s.started_at ASC, s.id ASC
+	`, formatTime(start), formatTime(end))
 	if err != nil {
 		return nil, fmt.Errorf("query timeline: %w", err)
 	}
@@ -286,23 +271,41 @@ func (a *AppStore) Timeline(day string, maxGap time.Duration) ([]TimelineEntry, 
 		if err := rows.Scan(&rawStart, &rawEnd, &e.AppKey, &e.Name, &e.Type); err != nil {
 			return nil, fmt.Errorf("scan timeline: %w", err)
 		}
-		start, err := parseTime(rawStart)
+		startAt, err := parseTime(rawStart)
 		if err != nil {
 			continue
 		}
-		end, err := parseTime(rawEnd)
-		if err != nil {
+		endAt, err := parseTime(rawEnd)
+		if err != nil || !endAt.After(startAt) {
 			continue
 		}
-		e.Start = start.Format("15:04")
-		e.End = end.Format("15:04")
+		// Clip to the queried local day so a cross-midnight row renders as the
+		// portion visible on this day rather than bleeding outside the canvas.
+		if startAt.Before(start) {
+			startAt = start
+		}
+		if endAt.After(end) {
+			endAt = end
+		}
+		if !endAt.After(startAt) {
+			continue
+		}
+		e.Start = startAt.In(loc).Format("15:04")
+		e.End = endAt.In(loc).Format("15:04")
+		if endAt.Equal(end) {
+			// A slice ending exactly at midnight would format as 00:00, which
+			// the frontend reads as "00:00" once and as 24:00 when start > 0.
+			// Keep the semantic end-of-day marker.
+			e.End = "24:00"
+		}
 		entries = append(entries, e)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	// Merge adjacent same-app same-type entries within maxGap.
+	// Merge adjacent same-app same-type entries within maxGap, using parsed
+	// minutes rather than lexicographic HH:MM comparison.
 	merged := make([]TimelineEntry, 0, len(entries))
 	for _, e := range entries {
 		if len(merged) > 0 {
@@ -331,22 +334,82 @@ func (a *AppStore) Prune(retentionDays int) error {
 	if retentionDays <= 0 {
 		return nil
 	}
-	cutoff := a.now().AddDate(0, 0, -retentionDays).Format("2006-01-02")
+	loc := a.loc()
+	cutoff := a.now().In(loc).AddDate(0, 0, -retentionDays).Format("2006-01-02")
+	cutoffTime, _, err := dayWindow(cutoff, loc)
+	if err != nil {
+		return err
+	}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 
-	if _, err := a.store.db.Exec(`
-		DELETE FROM application_sessions WHERE started_at < ?
-	`, cutoff + "T00:00:00"); err != nil {
+	tx, err := a.store.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin prune: %w", err)
+	}
+	defer rollback(tx)
+	// Preserve any part of a cross-midnight session that falls on or after
+	// the cutoff: trim its start to the cutoff instant instead of deleting
+	// the whole row because it began one day earlier.
+	trimRows, err := tx.Query(`
+		SELECT id, ended_at FROM application_sessions
+		WHERE started_at < ? AND ended_at > ?
+	`, formatTime(cutoffTime), formatTime(cutoffTime))
+	if err != nil {
+		return fmt.Errorf("query cross-cutoff sessions: %w", err)
+	}
+	type trimRow struct {
+		id  int64
+		end time.Time
+	}
+	var trims []trimRow
+	for trimRows.Next() {
+		var id int64
+		var rawEnd string
+		if err := trimRows.Scan(&id, &rawEnd); err != nil {
+			trimRows.Close()
+			return fmt.Errorf("scan cross-cutoff session: %w", err)
+		}
+		if endAt, err := parseTime(rawEnd); err == nil {
+			trims = append(trims, trimRow{id: id, end: endAt})
+		}
+	}
+	if err := trimRows.Err(); err != nil {
+		trimRows.Close()
+		return err
+	}
+	trimRows.Close()
+	for _, tr := range trims {
+		if _, err := tx.Exec(`
+			UPDATE application_sessions SET started_at = ?, duration_ms = ?, local_date = ? WHERE id = ?
+		`, formatTime(cutoffTime), tr.end.Sub(cutoffTime).Milliseconds(), cutoff, tr.id); err != nil {
+			return fmt.Errorf("trim cross-cutoff session: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`
+		DELETE FROM application_sessions WHERE ended_at <= ?
+	`, formatTime(cutoffTime)); err != nil {
 		return fmt.Errorf("prune sessions: %w", err)
 	}
-	if _, err := a.store.db.Exec(`
+	if _, err := tx.Exec(`
 		DELETE FROM application_daily_summary WHERE date < ?
 	`, cutoff); err != nil {
 		return fmt.Errorf("prune summaries: %w", err)
+	}
+	// A trimmed session may still contribute to the cutoff day's summary;
+	// rebuild that day from the remaining detail rows.
+	buckets, err := rangeWindow(StatsRange{From: cutoff, To: cutoff}, loc)
+	if err != nil {
+		return err
+	}
+	if err := rebuildSummariesTx(tx, buckets); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit prune: %w", err)
 	}
 	return nil
 }

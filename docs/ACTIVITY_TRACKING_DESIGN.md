@@ -140,6 +140,8 @@ internal/
 - [x] 阶段 5：Web 控制中心升级（/api/app-usage、/api/app-timeline、应用排行+时间轴面板、活动检测设置组、locale 双语）
 - [x] 阶段 6：桌面控制中心（Tauri 2 无边框窗口替代浏览器；Toki 风格 rail + 总览/应用/设置三视图；图表/时间轴/统计拆分为独立资源）
 
-**阶段 6 说明**：`internal/desktop` 启动随主程序一起发布的 Tauri 2 独立壳，壳加载同一套本地 HTTP 服务；Tauri 单实例插件负责在托盘再次打开时恢复并聚焦窗口。页面自绘标题栏，`data-tauri-drag-region` 使用系统原生拖动与双击最大化，窗口按钮通过 Tauri Window API 操作；前端调用 `show_main_window` 在初始化结束后显示窗口，初始化失败时也显示错误提示。`/api/*` 不变；前端拆成 `desktop.js`（外壳/状态/设置）、`stats-view.js`（活动统计）、`charts.js`（应用排行/时间轴）、`desktop.css` 等，用 hash 路由在总览、应用、设置间切换。
+**阶段 6 说明**：`internal/desktop` 启动随主程序一起发布的 Tauri 2 独立壳，壳内嵌 `internal/web` 页面并通过本地命名管道客户端调用 Go 的 `/api/*` 路由（无 HTTP 监听、无浏览器端页面）；Tauri 单实例插件负责在托盘再次打开时恢复并聚焦窗口。页面自绘标题栏，`data-tauri-drag-region` 使用系统原生拖动与双击最大化，窗口按钮通过 Tauri Window API 操作；前端调用 `show_main_window` 在初始化结束后显示窗口，初始化失败时也显示错误提示。前端拆成 `desktop.js`（外壳/状态/设置）、`stats-view.js`（活动统计）、`charts.js`（应用排行/时间轴）、`desktop.css` 等，用 hash 路由在总览、应用、设置间切换。
 
 剩余：长时间运行稳定性实测、真实库切换 smart 模式、界面视觉效果确认。
+
+后续以 Windows 本地使用统计为中心迭代，重构与第一版计划见 [USAGE_STATS_CENTER_PLAN.md](USAGE_STATS_CENTER_PLAN.md)。当前实现：应用使用统计默认作为控制中心首页（今日/7 天/30 天、每日趋势、应用排行与会话明细），使用统计采集已从提醒循环拆分；提醒暂停/休息不再阻断统计；所有数据仅本地 SQLite。

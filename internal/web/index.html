@@ -21,8 +21,9 @@
   <aside class="rail" data-drag data-tauri-drag-region>
     <div class="brand" data-tauri-drag-region><i class="bi bi-activity"></i><span>Stand Reminder</span></div>
     <nav class="nav nav-pills flex-column" aria-label="Navigation" data-label="navigation">
-      <a class="nav-link" href="#overview" data-nav="overview" aria-current="page"><i class="bi bi-clock"></i><span data-i18n="overview">总览</span></a>
+      <a class="nav-link" href="#stats" data-nav="stats" aria-current="page"><i class="bi bi-bar-chart"></i><span data-i18n="statsNav">统计</span></a>
       <a class="nav-link" href="#apps" data-nav="apps"><i class="bi bi-grid"></i><span data-i18n="apps">应用</span></a>
+      <a class="nav-link" href="#overview" data-nav="overview"><i class="bi bi-clock"></i><span data-i18n="overview">总览</span></a>
       <a class="nav-link settings-link" href="#settings" data-nav="settings"><i class="bi bi-sliders"></i><span data-i18n="settings">设置</span></a>
     </nav>
     <footer class="rail-foot"><a id="version" href="https://github.com/sheetung/stand-Reminder" target="_blank" rel="noreferrer"></a></footer>
@@ -41,6 +42,39 @@
       </div>
     </header>
     <main id="content">
+      <section data-page="stats" aria-labelledby="statsTitle" hidden>
+        <header class="page-head">
+          <div class="headline">
+            <h1 id="statsTitle" class="heading" data-i18n="statsUsageTitle">使用统计</h1>
+            <span id="trackingHint" class="tracking-hint" hidden></span>
+          </div>
+          <div class="btn-group segmented" role="group" aria-label="Range">
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-range="today" data-range-i18n="rangeToday" aria-pressed="true">今天</button>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-range="7d" data-range-i18n="range7d" aria-pressed="false">7 天</button>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-range="30d" data-range-i18n="range30d" aria-pressed="false">30 天</button>
+          </div>
+        </header>
+        <div class="row g-3 metrics">
+          <div class="col-6 col-lg-3"><div class="card metric h-100"><div class="card-body"><div class="caption" data-i18n="statsForeground">使用时长</div><strong class="metric-value" id="usageTotalValue">—</strong><div class="metric-sub" data-i18n="statsForegroundSub">前台应用使用总时长</div></div></div></div>
+          <div class="col-6 col-lg-3"><div class="card metric h-100"><div class="card-body"><div class="caption" data-i18n="statsInteractive">交互时长</div><strong class="metric-value" id="usageInteractiveValue">—</strong><div class="metric-sub" data-i18n="statsInteractiveSub">键鼠有输入的主动使用</div></div></div></div>
+          <div class="col-6 col-lg-3"><div class="card metric h-100"><div class="card-body"><div class="caption" data-i18n="statsPassive">被动时长</div><strong class="metric-value" id="usagePassiveValue">—</strong><div class="metric-sub" data-i18n="statsPassiveSub">看视频、开会等无输入但有媒体</div></div></div></div>
+          <div class="col-6 col-lg-3"><div class="card metric h-100"><div class="card-body"><div class="caption" data-i18n="statsApps">应用数</div><strong class="metric-value" id="usageAppsValue">—</strong><div class="metric-sub" data-i18n="statsAppsSub">当前周期有记录的应用</div></div></div></div>
+        </div>
+        <section class="card stats-panel"><div class="card-body">
+          <div class="card-head"><h2 class="heading" data-i18n="statsDailyTrend">每日使用趋势</h2><span class="caption" data-i18n="statsDailyTrendHint">按本地自然日汇总</span></div>
+          <div id="usageDailyChart" class="usage-daily-chart"></div>
+        </div></section>
+        <section class="card"><div class="card-body">
+          <div class="card-head"><h2 class="heading" data-i18n="statsRanking">应用使用排行</h2></div>
+          <ul id="usageRankingList" class="ranked-list list-unstyled mb-0"></ul>
+        </div></section>
+        <section class="card" id="appDetailCard" hidden><div class="card-body">
+          <div class="card-head"><h2 class="heading" data-i18n="appDetailTitle">应用明细</h2><button type="button" class="btn btn-sm btn-outline-secondary" id="appDetailClose" data-i18n="appDetailClose">关闭</button></div>
+          <p class="head-caption" id="appDetailCaption"></p>
+          <ul id="appSessionList" class="app-session-list list-unstyled mb-0"></ul>
+        </div></section>
+        <p class="head-caption" data-i18n="statsReminderNote">久坐提醒仅作提醒，不会停止统计采集。</p>
+      </section>
       <section data-page="overview" aria-labelledby="overviewTitle">
         <h1 id="overviewTitle" class="visually-hidden" data-i18n="overviewTitle">今日总览</h1>
         <header class="page-head">
@@ -75,13 +109,15 @@
       <section data-page="settings" aria-labelledby="settingsTitle" hidden>
         <h1 id="settingsTitle" class="heading" data-i18n="settings">设置</h1>
         <form id="configForm">
-          <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="settingsTitle"></legend>
+
+          <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="localData"></legend>
             <div class="fields row g-3">
-              <div class="col-md-4"><label class="form-label" for="remind_after_minutes" data-i18n="labelRemindAfter"></label><input class="form-control" id="remind_after_minutes" name="remind_after_minutes" type="number" min="1" required></div>
-              <div class="col-md-4"><label class="form-label" for="idle_reset_minutes" data-i18n="labelIdleReset"></label><input class="form-control" id="idle_reset_minutes" name="idle_reset_minutes" type="number" min="1" required></div>
-              <div class="col-md-4"><label class="form-label" for="check_interval_seconds" data-i18n="labelCheckInterval"></label><input class="form-control" id="check_interval_seconds" name="check_interval_seconds" type="number" min="1" required></div>
+              <div class="col-md-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="app_tracking_enabled" name="app_tracking_enabled"><label class="form-check-label" for="app_tracking_enabled" data-i18n="labelAppTracking"></label></div></div>
+              <div class="col-md-6"><label class="form-label" for="data_retention_days" data-i18n="labelRetentionDays"></label><input class="form-control" id="data_retention_days" name="data_retention_days" type="number" min="0" required></div>
+              <div class="col-12"><label class="form-label" for="excluded_apps" data-i18n="labelExcludedApps"></label><input class="form-control" id="excluded_apps" name="excluded_apps" placeholder="spotify.exe, steam.exe"></div>
             </div>
           </div></fieldset>
+
           <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="activitySettingsTitle"></legend>
             <div class="fields row g-3">
               <div class="col-md-6"><label class="form-label" for="detection_mode" data-i18n="labelDetectionMode"></label><select class="form-select" id="detection_mode" name="detection_mode"><option value="classic" data-i18n="modeClassic"></option><option value="smart" data-i18n="modeSmart"></option><option value="lenient" data-i18n="modeLenient"></option></select></div>
@@ -91,13 +127,15 @@
               <div class="col-md-6"><label class="form-label" for="media_compensation_cap_minutes" data-i18n="labelMediaCap"></label><input class="form-control" id="media_compensation_cap_minutes" name="media_compensation_cap_minutes" type="number" min="1" max="480" required></div>
             </div>
           </div></fieldset>
-          <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="localData"></legend>
+
+          <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="settingsTitle"></legend>
             <div class="fields row g-3">
-              <div class="col-md-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="app_tracking_enabled" name="app_tracking_enabled"><label class="form-check-label" for="app_tracking_enabled" data-i18n="labelAppTracking"></label></div></div>
-              <div class="col-md-6"><label class="form-label" for="data_retention_days" data-i18n="labelRetentionDays"></label><input class="form-control" id="data_retention_days" name="data_retention_days" type="number" min="0" required></div>
-              <div class="col-12"><label class="form-label" for="excluded_apps" data-i18n="labelExcludedApps"></label><input class="form-control" id="excluded_apps" name="excluded_apps" placeholder="spotify.exe, steam.exe"></div>
+              <div class="col-md-4"><label class="form-label" for="remind_after_minutes" data-i18n="labelRemindAfter"></label><input class="form-control" id="remind_after_minutes" name="remind_after_minutes" type="number" min="1" required></div>
+              <div class="col-md-4"><label class="form-label" for="idle_reset_minutes" data-i18n="labelIdleReset"></label><input class="form-control" id="idle_reset_minutes" name="idle_reset_minutes" type="number" min="1" required></div>
+              <div class="col-md-4"><label class="form-label" for="check_interval_seconds" data-i18n="labelCheckInterval"></label><input class="form-control" id="check_interval_seconds" name="check_interval_seconds" type="number" min="1" required></div>
             </div>
           </div></fieldset>
+
           <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="notifications"></legend>
             <div class="fields row g-3">
               <div class="col-12"><label class="form-label" for="notification_title" data-i18n="labelTitle"></label><input class="form-control" id="notification_title" name="notification_title" required></div>
@@ -105,9 +143,11 @@
             </div>
             <button type="button" class="btn btn-outline-secondary mt-3" id="testButton" data-i18n="btnTest"></button>
           </div></fieldset>
+
           <fieldset class="card"><div class="card-body"><legend class="heading" data-i18n="appearance"></legend>
             <label class="form-label" for="theme" data-i18n="labelTheme"></label><select class="form-select" id="theme" name="theme"><option value="system" data-i18n="themeSystem"></option><option value="dark" data-i18n="themeDark"></option><option value="light" data-i18n="themeLight"></option></select>
           </div></fieldset>
+
           <div class="card"><div class="card-body language"><h2 class="heading mb-0" data-i18n="language"></h2><div class="btn-group"><button type="button" class="btn btn-sm btn-outline-secondary" data-lang="zh" lang="zh-CN">中文</button><button type="button" class="btn btn-sm btn-outline-secondary" data-lang="en" lang="en">English</button></div></div></div>
           <div class="save-bar"><span id="settingsHint" data-i18n="saveHint"></span><button type="submit" class="btn btn-primary" id="saveButton" data-i18n="btnSave" disabled></button></div>
         </form>

@@ -1,13 +1,13 @@
 # Stand Reminder
 
-Stand Reminder 是一个使用 Go 编写的轻量级 Windows 久坐提醒工具。
+Stand Reminder 是一个使用 Go 编写的本地优先 Windows 使用统计工具，同时内置久坐提醒。
 
-它会常驻系统托盘，检测鼠标和键盘活动，在你连续使用电脑达到设定时长后发送系统通知；同时提供一个从托盘打开的桌面控制中心，用来查看当前状态、调整提醒参数、管理休息流程，以及查看统计图表。
+它以 Windows 桌面使用统计为中心：常驻系统托盘，持续记录前台应用使用时长（交互 / 被动），通过桌面控制中心查看今日、7 天、30 天的使用趋势、应用排行与会话明细；到达久坐阈值时发送系统提醒，但暂停或休息提醒不会停止统计采集。
 
 ## 现有功能及开发计划
 
 |      |      功能名      | 状态 |
-| :--: | :--------------: | :--: |
+| :--: | :--------: | :--: |
 |  1   |     久坐提醒    |  ✅   |
 |  2   |  多语言切换  |  ✅   |
 |  3   |  个性化通知  |  ✅   |
@@ -51,7 +51,8 @@ Stand Reminder 是一个使用 Go 编写的轻量级 Windows 久坐提醒工具�
 - 支持手动 `暂停`、`开始 / 恢复`、`我已起身活动`
 - “我已起身活动”会停止当前计时，并在前端显示一个 10 分钟活动倒计时
 - 支持中英文界面切换，默认中文
-- 支持今天、7 天、20 天统计视图
+- 控制中心默认首页为「统计」：今日 / 7 天 / 30 天切换、使用指标卡、每日趋势、应用使用排行（点击应用可查看会话明细）；久坐提醒总览与应用时间轴保留在侧栏
+- 所有数据保存在本地 SQLite，不依赖任何云服务；`/api/status` 同时提供后台采集健康状态（`tracking`）
 
 ### 多源活动检测
 
@@ -86,13 +87,17 @@ Stand Reminder 是一个使用 Go 编写的轻量级 Windows 久坐提醒工具�
 
 ## 本地运行
 
-1. 安装 Go 1.26.1 或更高版本、Rust stable、Node.js 20 或更高版本，以及 Visual Studio 2022 C++ 构建工具
-2. 在项目目录执行（需要 `cmd.exe`，`build-tauri.cmd` 会配置 MSVC 并构建桌面壳）：
+1. 安装 Go 1.26.1 或更高版本、Rust stable、Node.js 20 或更高版本，以及 Visual Studio 2022 C++ 构建工具（MSVC + Windows SDK；`build-tauri.cmd` 会用 vswhere 自动查找 Community/Professional/BuildTools 任意一种安装）
+2. 在项目目录执行（需要 `cmd.exe`）：
 
 ```bat
+npm ci --prefix desktop
 go build -ldflags="-H windowsgui -s -w" -o stand-reminder.exe .
 cmd /c desktop\build-tauri.cmd
+powershell -ExecutionPolicy Bypass -File scripts\embed-icon.ps1 -ExePath .\stand-reminder.exe -IconPath .\assets\stand_reminder_black.ico
 ```
+
+可选：安装 Inno Setup 6 后可用 `ISCC.exe /DMyAppVersion=0.8.0 setup.iss` 生成安装包 `dist/StandReminder-0.8.0-Setup.exe`；`Compress-Archive -LiteralPath stand-reminder.exe, stand-reminder-desktop.exe -DestinationPath dist/stand-reminder-v0.8.0-windows.zip` 生成便携包。
 
 不要使用 `go run .` 或省略 `-H windowsgui`。前者用于调试，会显示控制台窗口，关闭控制台也会停止托盘程序。
 
@@ -104,6 +109,11 @@ cmd /c desktop\build-tauri.cmd
 
 4. 程序启动后会进入系统托盘
 5. 单击托盘图标可打开控制中心
+
+## 校验与计划
+- 控制中心界面静态检查：`node scripts/check-ui.mjs`（CI 在 `go test ./...` 之前执行；改动 `internal/web` 后必须重新通过）
+- 当前迭代计划与阶段进度见 [docs/USAGE_STATS_CENTER_PLAN.md](docs/USAGE_STATS_CENTER_PLAN.md)
+
 
 ## 致谢
 

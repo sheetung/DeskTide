@@ -21,9 +21,35 @@
     return node;
   }
 
+  function pad2(value) {
+    return String(value).padStart(2, '0');
+  }
+
   function localDay() {
     const date = new Date();
-    return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  }
+
+  function dateOffset(days) {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  }
+
+  // Date ranges map the sidebar/statistics period to the RPC query params the
+  // Go side accepts: today is one day, 7d is the trailing week (from = today-6),
+  // 30d is the trailing 30 days. The API treats from/to as an inclusive local
+  // date range and fills missing days with zeros.
+  function dateRangeFor(range) {
+    const today = localDay();
+    if (range === '7d') return { from: dateOffset(-6), to: today };
+    if (range === '30d') return { from: dateOffset(-29), to: today };
+    return { from: today, to: today };
+  }
+
+  function queryFor(range) {
+    const { from, to } = dateRangeFor(range);
+    return `date=${encodeURIComponent(from)}&range=${encodeURIComponent(range)}`;
   }
 
   // Reserve each day's slots on first sight. Rank changes and partial refreshes
@@ -102,10 +128,18 @@
         if (!Array.isArray(data)) throw new Error('Expected chart data array');
         return data;
       };
-      const [usage, events] = await Promise.all([read('/api/app-usage'), read('/api/app-timeline')]);
+      const range = typeof currentRange === 'string' ? currentRange : 'today';
+      const { from, to } = dateRangeFor(range);
+      const params = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+      // The timeline is a single-day visual; for multi-day ranges show the
+      // most recent day (to) while the ranking aggregates the whole range.
+      const [usage, events] = await Promise.all([
+        read(`/api/app-usage?${params}`),
+        read(`/api/app-timeline?date=${encodeURIComponent(to)}`),
+      ]);
       if (request !== revision) return;
 
-      const snapshot = JSON.stringify([localDay(), document.documentElement.lang, usage, events]);
+      const snapshot = JSON.stringify([range, localDay(), document.documentElement.lang, usage, events]);
       if (snapshot !== lastSnapshot) {
         reserveColors([...usage, ...events].map((entry) => entry.app_key));
         renderRankedList(list, usage);
@@ -451,5 +485,205 @@
     }
   });
 
-  Object.assign(window, { formatSeconds, refreshAppUsage, renderRankedList, renderTimeline, showTip, hideTip });
+  // Primary usage view (data-page="stats"): usage totals, daily trend chart
+  // and app ranking for the selected inclusive date range. Data comes from
+  // /api/app-usage?from&to and /api/app-usage/daily?from&to; the 7d/30d
+  // ranges span trailing windows and always include zero days from the API.
+  // ---------------------------------------------------------------------
+  let usageRevision = 0;
+  let lastUsageSnapshot = '';
+
+  function rangeQuery(range) {
+    const { from, to } = dateRangeFor(range);
+    return `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+  }
+
+  function shortDate(day) {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || '';
+    const [y, m, d] = day.split('-').map(Number);
+    return `${pad2(m)}-${pad2(d)}`;
+  }
+
+  function renderUsageSummary(usage) {
+    const totals = usage.reduce((acc, app) => {
+      acc.foreground += Number(app.foreground_seconds) || 0;
+      acc.interactive += Number(app.interactive_seconds) || 0;
+      acc.passive += Number(app.passive_seconds) || 0;
+      return acc;
+    }, { foreground: 0, interactive: 0, passive: 0 });
+    const set = (id, value) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = value;
+    };
+    set('usageTotalValue', totals.foreground ? exactSeconds(totals.foreground) : '—');
+    set('usageInteractiveValue', totals.interactive ? exactSeconds(totals.interactive) : '—');
+    set('usagePassiveValue', totals.passive ? exactSeconds(totals.passive) : '—');
+    set('usageAppsValue', usage.length ? String(usage.length) : '0');
+  }
+
+  function renderUsageDaily(series) {
+    const root = document.getElementById('usageDailyChart');
+    if (!root) return;
+    const rows = (Array.isArray(series) ? series : []).map((day) => ({
+      date: day.date,
+      foreground: Number(day.foreground_seconds) || 0,
+      interactive: Number(day.interactive_seconds) || 0,
+      passive: Number(day.passive_seconds) || 0,
+      sessions: Number(day.sessions) || 0,
+    }));
+    const max = rows.reduce((m, r) => Math.max(m, r.foreground), 0);
+    if (!rows.length || max <= 0) {
+      root.replaceChildren(element('p', 'charts-empty', t('usageDailyEmpty')));
+      return;
+    }
+    const wrap = element('div', 'usage-daily-bars');
+    wrap.setAttribute('role', 'list');
+    for (const row of rows) {
+      const column = element('div', 'usage-day');
+      column.setAttribute('role', 'listitem');
+      column.title = `${row.date} · ${exactSeconds(row.foreground)}`;
+      const stack = element('div', 'usage-day-stack');
+      const height = row.foreground / max * 100;
+      stack.style.height = `${Math.max(row.foreground > 0 ? 2 : 0, height)}%`;
+      const interactive = element('span', 'usage-day-seg interactive');
+      interactive.style.flexGrow = String(Math.max(0, row.interactive));
+      const passive = element('span', 'usage-day-seg passive');
+      passive.style.flexGrow = String(Math.max(0, row.passive));
+      stack.append(passive, interactive);
+      const value = element('span', 'usage-day-value', row.foreground ? formatSeconds(row.foreground) : '');
+      const label = element('span', 'usage-day-label', shortDate(row.date));
+      column.append(value, stack, label);
+      column.setAttribute('aria-label', `${row.date} · ${exactSeconds(row.foreground)}`);
+      wrap.append(column);
+    }
+    const legend = element('div', 'usage-daily-legend');
+    const interactiveKey = element('span', 'usage-key interactive');
+    interactiveKey.append(t('timelineInteractive'));
+    const passiveKey = element('span', 'usage-key passive');
+    passiveKey.append(t('timelinePassive'));
+    legend.append(interactiveKey, passiveKey);
+    root.replaceChildren(wrap, legend);
+  }
+
+  let selectedUsageApp = '';
+
+  function renderUsageRanking(list, usage) {
+    if (!list) return;
+    const max = usage.reduce((m, app) => Math.max(m, Number(app.foreground_seconds) || 0), 0);
+    if (!usage.length) {
+      list.replaceChildren(element('li', 'charts-empty', t('appUsageEmpty')));
+      return;
+    }
+    const items = usage.slice(0, 12).map((app, index) => {
+      const name = app.name || app.app_key;
+      const foreground = Number(app.foreground_seconds) || 0;
+      const item = element('li', 'usage-rank-row');
+      const button = element('button', 'usage-rank-button');
+      button.type = 'button';
+      button.dataset.appKey = app.app_key;
+      button.setAttribute('aria-pressed', String(app.app_key === selectedUsageApp));
+      const bar = element('span', 'usage-rank-bar');
+      const fill = element('span', 'usage-rank-fill');
+      fill.style.width = `${max ? (foreground / max) * 100 : 0}%`;
+      fill.dataset.series = `s${index % 3}`;
+      bar.append(fill);
+      const meta = element('span', 'usage-rank-meta');
+      meta.append(
+        element('span', 'usage-rank-name', name),
+        element('span', 'usage-rank-detail',
+          `${t('appInteractive')} ${exactSeconds(app.interactive_seconds || 0)} · ${t('appPassive')} ${exactSeconds(app.passive_seconds || 0)}`),
+      );
+      button.append(meta, bar, element('span', 'usage-rank-duration', exactSeconds(foreground)));
+      button.onclick = () => {
+        selectedUsageApp = selectedUsageApp === app.app_key ? '' : app.app_key;
+        for (const row of list.querySelectorAll('.usage-rank-button')) {
+          row.setAttribute('aria-pressed', String(row.dataset.appKey === selectedUsageApp));
+        }
+        window.refreshAppSessions?.();
+      };
+      item.append(button);
+      return item;
+    });
+    list.replaceChildren(...items);
+  }
+
+  async function refreshAppSessions() {
+    const card = document.getElementById('appDetailCard');
+    const list = document.getElementById('appSessionList');
+    const caption = document.getElementById('appDetailCaption');
+    if (!card || !list) return;
+    if (!selectedUsageApp) {
+      card.hidden = true;
+      list.replaceChildren();
+      return;
+    }
+    card.hidden = false;
+    if (caption) caption.textContent = selectedUsageApp;
+    const range = typeof currentRange === 'string' && currentRange ? currentRange : 'today';
+    const { from, to } = dateRangeFor(range);
+    try {
+      const data = await window.controlCenterRequest(
+        `/api/app-sessions?app_key=${encodeURIComponent(selectedUsageApp)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=100`);
+      if (!Array.isArray(data) || !selectedUsageApp) return;
+      if (!data.length) {
+        list.replaceChildren(element('li', 'charts-empty', t('appSessionsEmpty')));
+        return;
+      }
+      const locale = document.documentElement.lang || 'zh-CN';
+      const fmt = (iso) => {
+        const d = new Date(iso);
+        return Number.isFinite(d.getTime())
+          ? d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+          : String(iso || '');
+      };
+      const items = data.map((row) => {
+        const li = element('li', 'app-session-row');
+        const time = element('span', 'app-session-time', `${fmt(row.start)} – ${fmt(row.end)}`);
+        const dur = element('span', 'app-session-duration', exactSeconds(row.seconds || 0));
+        const type = element('span', 'app-session-type',
+          row.type === 'foreground_passive' ? t('timelinePassive') : t('timelineInteractive'));
+        li.append(time, dur, type);
+        return li;
+      });
+      list.replaceChildren(...items);
+    } catch {
+      list.replaceChildren(element('li', 'charts-empty', t('appSessionsLoadFailed')));
+    }
+  }
+
+  async function refreshUsageView() {
+    const panel = document.getElementById('usageRankingList');
+    if (!panel) return;
+    const request = ++usageRevision;
+    const range = typeof currentRange === 'string' && currentRange ? currentRange : 'today';
+    const query = rangeQuery(range);
+    try {
+      const read = async (path) => {
+        const data = await window.controlCenterRequest(path);
+        if (!Array.isArray(data)) throw new Error('Expected array');
+        return data;
+      };
+      const [usage, series] = await Promise.all([
+        read(`/api/app-usage?${query}`),
+        read(`/api/app-usage/daily?${query}`),
+      ]);
+      if (request !== usageRevision) return;
+      const snapshot = JSON.stringify([range, document.documentElement.lang, usage, series]);
+      if (snapshot === lastUsageSnapshot) return;
+      lastUsageSnapshot = snapshot;
+      if (selectedUsageApp && !usage.some((app) => app.app_key === selectedUsageApp)) selectedUsageApp = '';
+      renderUsageSummary(usage);
+      renderUsageDaily(series);
+      renderUsageRanking(panel, usage);
+      window.refreshAppSessions?.();
+    } catch {
+      if (request !== usageRevision) return;
+      const root = document.getElementById('usageDailyChart');
+      if (root) root.replaceChildren(element('p', 'charts-empty', t('chartsLoadFailed')));
+      panel.replaceChildren(element('li', 'charts-empty', t('chartsLoadFailed')));
+    }
+  }
+
+  Object.assign(window, { formatSeconds, refreshAppUsage, refreshUsageView, refreshAppSessions, renderRankedList, renderTimeline, showTip, hideTip, dateRangeFor, dateOffset, queryFor, rangeQuery });
 })();
+

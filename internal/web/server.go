@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
+	"time"
 
 	"stand-reminder/internal/app"
 	"stand-reminder/internal/config"
@@ -60,7 +62,7 @@ func (s *Server) Handle(request Request) Response {
 
 	switch {
 	case parsed.Path == "/api/status" && method == "GET":
-		writer.writeJSON(200, s.app.Snapshot())
+		writer.writeJSON(200, s.statusView())
 	case strings.HasPrefix(parsed.Path, "/locales/") && method == "GET":
 		s.handleLocale(writer, parsed.Path)
 	case parsed.Path == "/api/locale" && method == "POST":
@@ -68,16 +70,110 @@ func (s *Server) Handle(request Request) Response {
 	case parsed.Path == "/api/stats" && method == "GET":
 		s.handleStats(writer, parsed.Query().Get("range"))
 	case parsed.Path == "/api/app-usage" && method == "GET":
-		usage, err := s.app.AppUsage()
+		r, ok := parseRangeQuery(writer, s, parsed)
+		if !ok {
+			return writer.response()
+		}
+		usage, err := s.app.AppUsageRange(r)
 		if err != nil {
 			return errorResponse(500, err.Error())
 		}
 		if usage == nil {
-			usage = []stats.AppUsage{}
+			usage = []stats.AppUsageRow{}
 		}
 		writer.writeJSON(200, usage)
+	case parsed.Path == "/api/app-usage/daily" && method == "GET":
+		// Default (no params): trailing seven days ending today. A range or a
+		// single date always yields exactly the requested inclusive days.
+		r, err := s.app.ParseStatsRange(parsed.Query().Get("from"), parsed.Query().Get("to"))
+		if err != nil {
+			return errorResponse(400, err.Error())
+		}
+		if parsed.Query().Get("from") == "" && parsed.Query().Get("to") == "" {
+			end, perr := time.Parse("2006-01-02", r.To)
+			if perr != nil {
+				return errorResponse(400, perr.Error())
+			}
+			r.From = end.AddDate(0, 0, -6).Format("2006-01-02")
+		}
+		// Explicit from only with no to means "from that day through today",
+		// not a single-day range; ParseStatsRange cannot tell those apart.
+		if parsed.Query().Get("from") != "" && parsed.Query().Get("to") == "" {
+			from := r.From
+			todayRange, terr := s.app.ParseStatsRange("", "")
+			if terr != nil {
+				return errorResponse(400, terr.Error())
+			}
+			r = stats.StatsRange{From: from, To: todayRange.To}
+			if r.From > r.To {
+				return errorResponse(400, "from is in the future")
+			}
+		}
+		series, err := s.app.AppDailySeries(r)
+		if err != nil {
+			return errorResponse(500, err.Error())
+		}
+		if series == nil {
+			series = []stats.DayUsage{}
+		}
+		writer.writeJSON(200, series)
+	case parsed.Path == "/api/app-usage/hourly" && method == "GET":
+		day := parsed.Query().Get("date")
+		if day == "" {
+			day = parsed.Query().Get("from")
+		}
+		if day == "" {
+			r, err := s.app.ParseStatsRange("", "")
+			if err != nil {
+				return errorResponse(400, err.Error())
+			}
+			day = r.From
+		} else if err := stats.ValidateStatsRange(day, day); err != nil {
+			return errorResponse(400, err.Error())
+		}
+		hours, err := s.app.AppHourlyBreakdown(day)
+		if err != nil {
+			return errorResponse(500, err.Error())
+		}
+		writer.writeJSON(200, hours)
+	case parsed.Path == "/api/app-sessions" && method == "GET":
+		appKey := parsed.Query().Get("app_key")
+		if appKey == "" {
+			return errorResponse(400, "app_key is required")
+		}
+		r, ok := parseRangeQuery(writer, s, parsed)
+		if !ok {
+			return writer.response()
+		}
+		limit := 50
+		if raw := parsed.Query().Get("limit"); raw != "" {
+			n, convErr := strconv.Atoi(raw)
+			if convErr != nil || n <= 0 || n > 500 {
+				return errorResponse(400, "limit must be between 1 and 500")
+			}
+			limit = n
+		}
+		sessions, err := s.app.AppSessions(appKey, r, limit)
+		if err != nil {
+			return errorResponse(500, err.Error())
+		}
+		if sessions == nil {
+			sessions = []stats.AppSessionRow{}
+		}
+		writer.writeJSON(200, sessions)
 	case parsed.Path == "/api/app-timeline" && method == "GET":
-		timeline, err := s.app.AppTimeline()
+		// Legacy no-arg call keeps returning today's timeline; an explicit date
+		// generalizes it for the range/detail views.
+		var timeline []stats.TimelineEntry
+		var err error
+		if day := parsed.Query().Get("date"); day != "" {
+			if derr := stats.ValidateStatsRange(day, day); derr != nil {
+				return errorResponse(400, derr.Error())
+			}
+			timeline, err = s.app.AppTimelineFor(day)
+		} else {
+			timeline, err = s.app.AppTimeline()
+		}
 		if err != nil {
 			return errorResponse(500, err.Error())
 		}
@@ -102,6 +198,65 @@ func (s *Server) Handle(request Request) Response {
 		return errorResponse(404, "not found")
 	}
 	return writer.response()
+}
+
+// parseRangeQuery resolves from/to (or a single date) for an endpoint; an
+// invalid range or date gets a 400 body and ok=false.
+func parseRangeQuery(w *responseWriter, s *Server, parsed *url.URL) (stats.StatsRange, bool) {
+	q := parsed.Query()
+	from, to := q.Get("from"), q.Get("to")
+	if from == "" && to == "" {
+		if date := q.Get("date"); date != "" {
+			from, to = date, date
+		}
+	}
+	r, err := s.app.ParseStatsRange(from, to)
+	if err != nil {
+		w.writeJSON(400, map[string]string{"error": err.Error()})
+		return stats.StatsRange{}, false
+	}
+	return r, true
+}
+
+// statusView is /api/status: the existing Snapshot fields (kept byte-for-byte
+// compatible for the tray/frontend) plus background collection health so the
+// UI can tell "tracking paused" apart from "collector broken".
+func (s *Server) statusView() map[string]any {
+	snap := s.app.Snapshot()
+	view := map[string]any{
+		"version":                        snap.Version,
+		"has_update":                     snap.HasUpdate,
+		"latest_version":                 snap.LatestVersion,
+		"release_url":                    snap.ReleaseURL,
+		"status":                         snap.Status,
+		"idle_seconds":                   snap.IdleSeconds,
+		"idle_accumulated_seconds":       snap.IdleAccumulatedSeconds,
+		"accumulated_seconds":            snap.AccumulatedSeconds,
+		"remaining_seconds":              snap.RemainingSeconds,
+		"remind_after_minutes":           snap.RemindAfterMinutes,
+		"idle_reset_minutes":             snap.IdleResetMinutes,
+		"check_interval_seconds":         snap.CheckIntervalSeconds,
+		"detection_mode":                 snap.DetectionMode,
+		"idle_threshold_seconds":         snap.IdleThresholdSeconds,
+		"media_compensation":             snap.MediaCompensation,
+		"media_compensation_cap_minutes": snap.MediaCompensationCapMinutes,
+		"app_tracking_enabled":           snap.AppTrackingEnabled,
+		"audio_detection_enabled":        snap.AudioDetectionEnabled,
+		"excluded_apps":                  snap.ExcludedApps,
+		"data_retention_days":            snap.DataRetentionDays,
+		"record_window_titles":           snap.RecordWindowTitles,
+		"notification_title":             snap.NotificationTitle,
+		"notification_message":           snap.NotificationMessage,
+		"theme":                          snap.Theme,
+		"notification_error":             snap.NotificationError,
+		"locale":                         snap.Locale,
+		"paused":                         snap.Paused,
+		"on_break":                       snap.OnBreak,
+		"break_ends_at":                  snap.BreakEndsAt,
+		"updated_at":                     snap.UpdatedAt,
+		"tracking":                       s.app.TrackingHealth(),
+	}
+	return view
 }
 
 func (s *Server) handleLocale(w *responseWriter, requestPath string) {

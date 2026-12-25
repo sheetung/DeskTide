@@ -33,7 +33,7 @@ function applyTheme(theme) {
   root.dataset.bsTheme = resolved;
   document.querySelector('meta[name="color-scheme"]').content = resolved;
   if (snapshot) {
-    if (page === 'overview') window.redrawWave?.();
+    if (page === 'overview' || page === 'stats') window.redrawWave?.();
     if (inTauri) window.__TAURI__.core.invoke('show_main_window', { theme: resolved }).catch(() => {});
   }
 }
@@ -77,16 +77,24 @@ async function controlCenterRequest(path, body) {
   return result.body;
 }
 window.controlCenterRequest = controlCenterRequest;
+window.renderTracking = renderTracking;
 function report(error) { setMessage(error.message || String(error), 'error'); }
 function route() {
   const hash = location.hash.slice(1);
-  page = ['apps','settings'].includes(hash) ? hash : 'overview';
+  // Statistics is the primary (default) view after the control-center
+  // refocus. #overview still addresses the reminder panel for deep links.
+  page = ['overview','apps','settings'].includes(hash) ? hash : 'stats';
   for (const section of document.querySelectorAll('[data-page]')) section.hidden = section.dataset.page !== page;
   for (const link of document.querySelectorAll('[data-nav]')) {
     if (link.dataset.nav === page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   setText('pageName', t(page));
+  for (const button of rangeButtons) {
+    const active = button.dataset.range === currentRange;
+    button.setAttribute('aria-pressed', String(active));
+    button.classList.toggle('active', active);
+  }
   byId('content').scrollTop = 0;
 }
 function applyLanguage() {
@@ -97,13 +105,39 @@ function applyLanguage() {
     if (el.tagName === 'BUTTON') el.title = t(el.dataset.label);
   }
   for (const button of document.querySelectorAll('[data-lang]')) button.setAttribute('aria-pressed', button.dataset.lang === currentLang);
+  for (const button of document.querySelectorAll('[data-range-i18n]')) {
+    const text = t(button.dataset.rangeI18n);
+    button.textContent = text === button.dataset.rangeI18n ? button.textContent : text;
+  }
   byId('pageName').textContent = t(page);
   updateFormHint();
+  if (snapshot) renderTracking(snapshot);
 }
 function updateFormHint() {
   setText('settingsHint', t(formDirty ? 'unsaved' : 'saveHint'));
   byId('saveButton').disabled = !snapshot || !formDirty;
 }
+// renderTracking explains background usage-collection health separately from
+// the reminder pause state: a paused reminder still records usage; only a
+// failed collector (last_error) means the data itself is at risk.
+function renderTracking(data) {
+  const node = byId('trackingHint');
+  if (!node) return;
+  const tracking = data && data.tracking;
+  let key = 'trackingUnknown';
+  let tone = '';
+  if (tracking) {
+    if (tracking.last_error) { key = 'trackingError'; tone = 'error'; }
+    else if (!tracking.enabled) { key = 'trackingOff'; }
+    else if (!tracking.running) { key = 'trackingStopped'; }
+    else { key = 'trackingOn'; tone = 'ok'; }
+  }
+  node.textContent = t(key);
+  node.className = `tracking-hint ${tone}`.trim();
+  node.hidden = key === 'trackingUnknown';
+  node.title = tracking && tracking.last_error ? tracking.last_error : '';
+}
+
 function updateBreakTimer() {
   if (!breakEndsAt) return;
   setText('breakTimer', formatClock(Math.max(0, Math.ceil((breakEndsAt - Date.now()) / 1000))));
@@ -116,6 +150,7 @@ function renderStatus(data) {
   setText('remainingValue', formatClock(data.remaining_seconds));
   setText('accumulatedValue', formatDuration(data.accumulated_seconds));
   setText('idleValue', formatDuration(data.idle_accumulated_seconds));
+  renderTracking(data);
   const chip = byId('statusChip');
   chip.textContent = messages[currentLang]?.status?.[data.status] || data.status;
   chip.className = `badge status-chip ${data.status}`;
@@ -153,10 +188,13 @@ async function refresh() {
 }
 async function refreshStats() {
   const token = ++statsRequest;
-  const data = await controlCenterRequest(`/api/stats?range=${currentRange}`);
+  // /api/stats predates the 30-day app view and only knows today/7d/20d.
+  const window = currentRange === '30d' ? '7d' : currentRange;
+  const data = await controlCenterRequest(`/api/stats?range=${window}`);
   if (token === statsRequest && page === 'overview') renderStats(data);
 }
 async function refreshPage() {
+  if (page === 'stats' && typeof window.refreshUsageView === 'function') await window.refreshUsageView();
   if (page === 'apps') await refreshAppUsage();
   if (page === 'overview') await refreshStats();
 }
@@ -190,8 +228,16 @@ form.addEventListener('submit', async event => {
 });
 for (const button of rangeButtons) button.onclick = () => {
   currentRange = button.dataset.range;
-  for (const item of rangeButtons) item.setAttribute('aria-pressed', item === button);
-  refreshStats().catch(report);
+  for (const item of rangeButtons) {
+    const active = item === button;
+    item.setAttribute('aria-pressed', String(active));
+    item.classList.toggle('active', active);
+  }
+  const tasks = [];
+  if (page === 'stats' && typeof window.refreshUsageView === 'function') tasks.push(window.refreshUsageView().catch(report));
+  if (page === 'overview' || page === 'stats') tasks.push(refreshStats().catch(report));
+  if (page === 'apps') tasks.push(refreshAppUsage().catch(report));
+  Promise.all(tasks);
 };
 for (const button of document.querySelectorAll('[data-lang]')) button.onclick = async () => {
   try {
@@ -208,6 +254,12 @@ byId('heroBreakButton').onclick = () => runAction('break','msgBreakStarted').cat
 byId('testButton').onclick = () => controlCenterRequest('/api/test-notification', {}).then(() => setMessage(t('msgSent'))).catch(report);
 byId('refreshButton').onclick = () => Promise.all([refresh(),refreshPage()]).then(() => setMessage(t('msgRefreshed'))).catch(report);
 window.addEventListener('hashchange', () => { route(); if (snapshot) refreshPage().catch(report); });
+
+byId('appDetailClose')?.addEventListener('click', () => {
+  const list = byId('usageRankingList');
+  for (const row of list?.querySelectorAll('.usage-rank-button') || []) row.setAttribute('aria-pressed', 'false');
+  byId('appDetailCard').hidden = true;
+});
 
 // Frameless window: the embedded Tauri page owns the title bar and uses the
 // desktop bridge for data. No browser or WebView HTTP endpoint is provided.
@@ -254,7 +306,8 @@ async function boot() {
   renderStatus(data);
   setInterval(updateBreakTimer, 1000);
   setInterval(() => { if (!document.hidden) refresh().catch(report); }, 2000);
-  setInterval(() => { if (!document.hidden && page === 'overview') refreshStats().catch(report); }, 60000);
+  setInterval(() => { if (!document.hidden && (page === 'stats' || page === 'overview')) refreshStats().catch(report); }, 60000);
+  setInterval(() => { if (!document.hidden && page === 'stats' && typeof window.refreshUsageView === 'function') window.refreshUsageView().catch(report); }, 30000);
   setInterval(() => { if (!document.hidden && page === 'apps') refreshAppUsage().catch(report); }, 30000);
   await refreshPage();
 }
