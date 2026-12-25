@@ -82,6 +82,26 @@ func (s *Server) Handle(request Request) Response {
 			usage = []stats.AppUsageRow{}
 		}
 		writer.writeJSON(200, usage)
+	case parsed.Path == "/api/app-usage/summary" && method == "GET":
+		r, ok := parseRangeQuery(writer, s, parsed)
+		if !ok {
+			return writer.response()
+		}
+		sum, err := s.app.AppUsageSummary(r)
+		if err != nil {
+			return errorResponse(500, err.Error())
+		}
+		writer.writeJSON(200, sum)
+	case parsed.Path == "/api/app-usage/switches" && method == "GET":
+		r, ok := parseRangeQuery(writer, s, parsed)
+		if !ok {
+			return writer.response()
+		}
+		switches, err := s.app.AppSwitchStats(r)
+		if err != nil {
+			return errorResponse(500, err.Error())
+		}
+		writer.writeJSON(200, switches)
 	case parsed.Path == "/api/app-usage/daily" && method == "GET":
 		// Default (no params): trailing seven days ending today. A range or a
 		// single date always yields exactly the requested inclusive days.
@@ -95,19 +115,6 @@ func (s *Server) Handle(request Request) Response {
 				return errorResponse(400, perr.Error())
 			}
 			r.From = end.AddDate(0, 0, -6).Format("2006-01-02")
-		}
-		// Explicit from only with no to means "from that day through today",
-		// not a single-day range; ParseStatsRange cannot tell those apart.
-		if parsed.Query().Get("from") != "" && parsed.Query().Get("to") == "" {
-			from := r.From
-			todayRange, terr := s.app.ParseStatsRange("", "")
-			if terr != nil {
-				return errorResponse(400, terr.Error())
-			}
-			r = stats.StatsRange{From: from, To: todayRange.To}
-			if r.From > r.To {
-				return errorResponse(400, "from is in the future")
-			}
 		}
 		series, err := s.app.AppDailySeries(r)
 		if err != nil {
@@ -130,6 +137,17 @@ func (s *Server) Handle(request Request) Response {
 			day = r.From
 		} else if err := stats.ValidateStatsRange(day, day); err != nil {
 			return errorResponse(400, err.Error())
+		}
+		if parsed.Query().Get("by") == "app" {
+			rows, herr := s.app.AppHourlyByApp(day)
+			if herr != nil {
+				return errorResponse(500, herr.Error())
+			}
+			if rows == nil {
+				rows = []stats.HourAppUsage{}
+			}
+			writer.writeJSON(200, rows)
+			break
 		}
 		hours, err := s.app.AppHourlyBreakdown(day)
 		if err != nil {

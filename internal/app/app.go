@@ -442,6 +442,30 @@ func (a *App) AppUsageRange(r stats.StatsRange) ([]stats.AppUsageRow, error) {
 	return a.appStore.UsageRange(r)
 }
 
+// AppUsageSummary aggregates a range across apps for the statistics header.
+func (a *App) AppUsageSummary(r stats.StatsRange) (stats.UsageSummary, error) {
+	if a.appStore == nil {
+		return stats.UsageSummary{From: r.From, To: r.To}, nil
+	}
+	return a.appStore.UsageSummary(r)
+}
+
+// AppSwitchStats returns context-shift counts (foreground app changes).
+func (a *App) AppSwitchStats(r stats.StatsRange) (stats.SwitchStats, error) {
+	if a.appStore == nil {
+		return stats.SwitchStats{From: r.From, To: r.To, ByDay: []stats.DaySwitches{}}, nil
+	}
+	return a.appStore.SwitchCount(r)
+}
+
+// AppHourlyByApp returns per-hour per-app usage for one day.
+func (a *App) AppHourlyByApp(day string) ([]stats.HourAppUsage, error) {
+	if a.appStore == nil {
+		return []stats.HourAppUsage{}, nil
+	}
+	return a.appStore.HourlyBreakdownByApp(day)
+}
+
 // AppDailySeries returns per-day totals for an inclusive date range.
 func (a *App) AppDailySeries(r stats.StatsRange) ([]stats.DayUsage, error) {
 	if a.appStore == nil {

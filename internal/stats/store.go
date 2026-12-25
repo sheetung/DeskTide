@@ -329,6 +329,8 @@ func (s *Store) Summary(rangeKey string, now time.Time) (Summary, error) {
 		start = start.AddDate(0, 0, -6)
 	} else if mode == "20d" {
 		start = start.AddDate(0, 0, -19)
+	} else if mode == "30d" {
+		start = start.AddDate(0, 0, -29)
 	}
 
 	s.mu.Lock()
@@ -357,6 +359,8 @@ func (s *Store) Summary(rangeKey string, now time.Time) (Summary, error) {
 		daysCount := 7
 		if mode == "20d" {
 			daysCount = 20
+		} else if mode == "30d" {
+			daysCount = 30
 		}
 		result.Bars = buildDayBars(start, daysCount, sessions)
 	}
@@ -498,6 +502,8 @@ func normalizeRange(key string) string {
 		return "today"
 	case "20d":
 		return "20d"
+	case "30d":
+		return "30d"
 	case "7d":
 		fallthrough
 	default:

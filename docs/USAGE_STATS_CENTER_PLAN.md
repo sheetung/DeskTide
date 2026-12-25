@@ -252,3 +252,4 @@ POST /api/config                     统计与提醒设置（保留）
 | 2026-12-25 | 项目整体更名为 DeskTide（sheetung/DeskTide）：Go module desktide、可执行文件 desktide.exe/desktide-desktop.exe、安装包 DeskTide-Setup.exe、数据目录 %LOCALAPPDATA%\DeskTide、协议 desktide://、AppUserModelID DeskTide.App、图标/安装脚本/CI/版本检查/文案与文档同步；无用户存量，不保留旧版兼容迁移层；全量测试与 UI 检查通过 |
 | 2026-12-25 | 阶段 6 完成：更名后补齐真实 DOM 验证（ui-smoke 覆盖统计首页/应用明细交互/总览/应用/设置与双主题；ui-errors 覆盖 5 条路由零错误）、CI 增加两步 UI 门禁、安装 WinLibs gcc 后全量 `go test -race ./...` 通过、`setup.iss` 去掉告警并实测静默安装/卸载 |
 | 2026-12-26 | 新增 macOS 开源参考调研 `docs/DESIGN_REFERENCE_MACOS.md`：主参考 Dayflow（7.6k★/MIT，Timeline/Daily/Weekly 页面结构与指标）、辅参考 ActivityWatch（20.2k★）；给出 DeskTide 下一版 P0 今日时间线/日期导航/应用分类，P1 周回顾（focus heatmap/treemap/donut/context shift/周环比/highlights/导出）的落地建议 |
+| 2026-12-26 | 阶段 7.1/7.2 部分落地：毫秒累计舍入、MaxRangeDays=400、from/to 语义统一、30d 提醒统计；新增 usage summary/switches/hourly-by-app API 与 App 封装；`TestAccuracy*` 5 个精度不变量测试通过；全量 go test 通过 |

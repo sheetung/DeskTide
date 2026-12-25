@@ -188,9 +188,7 @@ async function refresh() {
 }
 async function refreshStats() {
   const token = ++statsRequest;
-  // /api/stats predates the 30-day app view and only knows today/7d/20d.
-  const window = currentRange === '30d' ? '7d' : currentRange;
-  const data = await controlCenterRequest(`/api/stats?range=${window}`);
+  const data = await controlCenterRequest(`/api/stats?range=${currentRange}`);
   if (token === statsRequest && page === 'overview') renderStats(data);
 }
 async function refreshPage() {

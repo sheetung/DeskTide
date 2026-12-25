@@ -19,27 +19,47 @@ type StatsRange struct {
 	To   string `json:"to"`
 }
 
-// ParseStatsRange validates an inclusive date range in loc. Empty from/to
-// keep the legacy behavior: today only, where "today" is evaluated at now.
+// MaxRangeDays bounds an inclusive date range so a query can never allocate
+// unbounded day buckets (from=1900&to=2100 would build 73k buckets).
+const MaxRangeDays = 400
+
+// ParseStatsRange validates an inclusive date range in loc. Defaults (today
+// is evaluated at now):
+//   - both empty: today only
+//   - from only:  from .. today (inclusive, open-ended through today)
+//   - to only:    to .. to (single day)
+//   - both:       validated as given
+//
+// A range longer than MaxRangeDays is rejected.
 func ParseStatsRange(from, to string, loc *time.Location, now time.Time) (StatsRange, error) {
 	if loc == nil {
 		loc = time.Local
 	}
 	today := now.In(loc).Format(dateLayout)
-	if from == "" {
-		from = today
+	switch {
+	case from == "" && to == "":
+		from, to = today, today
+	case from == "":
+		from = to
+	case to == "":
+		to = today
+		if to < from {
+			to = from
+		}
 	}
-	if to == "" {
-		to = from
-	}
-	if _, err := time.ParseInLocation(dateLayout, from, loc); err != nil {
+	start, err := time.ParseInLocation(dateLayout, from, loc)
+	if err != nil {
 		return StatsRange{}, fmt.Errorf("invalid from date: %q", from)
 	}
-	if _, err := time.ParseInLocation(dateLayout, to, loc); err != nil {
+	end, err := time.ParseInLocation(dateLayout, to, loc)
+	if err != nil {
 		return StatsRange{}, fmt.Errorf("invalid to date: %q", to)
 	}
 	if from > to {
 		return StatsRange{}, fmt.Errorf("from %s is after to %s", from, to)
+	}
+	if int(end.Sub(start)/(24*time.Hour))+1 > MaxRangeDays {
+		return StatsRange{}, fmt.Errorf("date range too large: max %d days", MaxRangeDays)
 	}
 	return StatsRange{From: from, To: to}, nil
 }
@@ -197,6 +217,9 @@ func rangeWindow(r StatsRange, loc *time.Location) ([]dayBucket, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(days) > MaxRangeDays {
+		return nil, fmt.Errorf("date range too large: %d days, max %d", len(days), MaxRangeDays)
+	}
 	buckets := make([]dayBucket, 0, len(days))
 	for _, d := range days {
 		start, end, err := dayWindow(d, loc)
@@ -214,8 +237,11 @@ type dayBucket struct {
 	End   time.Time
 }
 
-// overlapSeconds clips [s, e) to [lo, hi) and returns whole seconds.
-func overlapSeconds(s, e, lo, hi time.Time) int64 {
+// overlapMillis clips [s, e) to [lo, hi) and returns milliseconds. All
+// aggregation is done in milliseconds and only converted to whole seconds
+// once per output bucket (roundSeconds), so sub-second remainders are not
+// silently truncated per slice.
+func overlapMillis(s, e, lo, hi time.Time) int64 {
 	start := s
 	if start.Before(lo) {
 		start = lo
@@ -227,16 +253,24 @@ func overlapSeconds(s, e, lo, hi time.Time) int64 {
 	if !end.After(start) {
 		return 0
 	}
-	return int64(end.Sub(start) / time.Second)
+	return end.Sub(start).Milliseconds()
+}
+
+// roundSeconds converts an accumulated millisecond duration to whole seconds
+// (round half up) at the boundary of an output bucket.
+func roundSeconds(ms int64) int64 {
+	if ms <= 0 {
+		return 0
+	}
+	return (ms + 500) / 1000
 }
 
 // splitByDays divides a session across local-day buckets.
 func splitByDays(s startEnd, buckets []dayBucket) map[string]int64 {
 	out := make(map[string]int64, len(buckets))
 	for _, b := range buckets {
-		secs := overlapSeconds(s.start, s.end, b.Start, b.End)
-		if secs > 0 {
-			out[b.Date] = secs
+		if ms := overlapMillis(s.start, s.end, b.Start, b.End); ms > 0 {
+			out[b.Date] = roundSeconds(ms)
 		}
 	}
 	return out
@@ -317,8 +351,8 @@ func rebuildSummariesTx(tx *sql.Tx, buckets []dayBucket) error {
 			continue
 		}
 		for _, b := range buckets {
-			secs := overlapSeconds(start, end, b.Start, b.End)
-			if secs <= 0 {
+			ms := overlapMillis(start, end, b.Start, b.End)
+			if ms <= 0 {
 				continue
 			}
 			day := totals[b.Date]
@@ -333,13 +367,11 @@ func rebuildSummariesTx(tx *sql.Tx, buckets []dayBucket) error {
 			}
 			switch kind {
 			case "interactive":
-				a.inter += secs
-				a.front += secs
+				a.inter += ms
 			case "passive":
-				a.passive += secs
-				a.front += secs
+				a.passive += ms
 			case "background":
-				a.background += secs
+				a.background += ms
 			}
 			a.sessions++
 		}
@@ -360,11 +392,13 @@ func rebuildSummariesTx(tx *sql.Tx, buckets []dayBucket) error {
 		sort.Slice(appIDs, func(i, j int) bool { return appIDs[i] < appIDs[j] })
 		for _, appID := range appIDs {
 			a := day[appID]
+			inter := roundSeconds(a.inter)
+			passive := roundSeconds(a.passive)
 			if _, err := tx.Exec(`
 				INSERT INTO application_daily_summary
 					(date, application_id, foreground_seconds, interactive_seconds, passive_seconds, background_media_seconds, session_count)
 				VALUES (?, ?, ?, ?, ?, ?, ?)
-			`, b.Date, appID, a.front, a.inter, a.passive, a.background, a.sessions); err != nil {
+			`, b.Date, appID, inter+passive, inter, passive, roundSeconds(a.background), a.sessions); err != nil {
 				return fmt.Errorf("insert rebuilt daily summary: %w", err)
 			}
 		}
@@ -438,6 +472,7 @@ func (a *AppStore) usageRange(r StatsRange, loc *time.Location) ([]AppUsageRow, 
 	defer rows.Close()
 
 	byKey := map[string]*AppUsageRow{}
+	msByKey := map[string]*[3]int64{} // per-app [interactive, passive, background] ms
 	for rows.Next() {
 		var rawStart, rawEnd, typ, key, name string
 		if err := rows.Scan(&rawStart, &rawEnd, &typ, &key, &name); err != nil {
@@ -455,8 +490,8 @@ func (a *AppStore) usageRange(r StatsRange, loc *time.Location) ([]AppUsageRow, 
 		if kind == "other" {
 			continue
 		}
-		secs := overlapSeconds(start, end, spanStart, spanEnd)
-		if secs <= 0 {
+		ms := overlapMillis(start, end, spanStart, spanEnd)
+		if ms <= 0 {
 			continue
 		}
 		row := byKey[key]
@@ -465,15 +500,18 @@ func (a *AppStore) usageRange(r StatsRange, loc *time.Location) ([]AppUsageRow, 
 			byKey[key] = row
 		}
 		row.Sessions++
+		acc := msByKey[key]
+		if acc == nil {
+			acc = &[3]int64{}
+			msByKey[key] = acc
+		}
 		switch kind {
 		case "interactive":
-			row.InteractiveSecs += secs
-			row.ForegroundSecs += secs
+			acc[0] += ms
 		case "passive":
-			row.PassiveSecs += secs
-			row.ForegroundSecs += secs
+			acc[1] += ms
 		case "background":
-			row.BackgroundSecs += secs
+			acc[2] += ms
 		}
 		// Derive first/last seen from clipped bounds (parsed instants, not
 		// RFC3339 strings) so the reported span really falls in the range.
@@ -502,6 +540,13 @@ func (a *AppStore) usageRange(r StatsRange, loc *time.Location) ([]AppUsageRow, 
 		return nil, fmt.Errorf("iterate app usage range: %w", err)
 	}
 
+	for key, row := range byKey {
+		acc := msByKey[key]
+		row.InteractiveSecs = roundSeconds(acc[0])
+		row.PassiveSecs = roundSeconds(acc[1])
+		row.ForegroundSecs = row.InteractiveSecs + row.PassiveSecs
+		row.BackgroundSecs = roundSeconds(acc[2])
+	}
 	out := make([]AppUsageRow, 0, len(byKey))
 	for _, row := range byKey {
 		out = append(out, *row)
@@ -552,6 +597,7 @@ func (a *AppStore) dailySeries(r StatsRange, loc *time.Location) ([]DayUsage, er
 	for _, b := range buckets {
 		byDate[b.Date] = &DayUsage{Date: b.Date}
 	}
+	msByDate := map[string]*[3]int64{} // per-date [interactive, passive, background] ms
 	for _, row := range rows {
 		start, err := parseTime(row.start)
 		if err != nil {
@@ -566,23 +612,36 @@ func (a *AppStore) dailySeries(r StatsRange, loc *time.Location) ([]DayUsage, er
 			continue
 		}
 		for _, b := range buckets {
-			secs := overlapSeconds(start, end, b.Start, b.End)
-			if secs <= 0 {
+			ms := overlapMillis(start, end, b.Start, b.End)
+			if ms <= 0 {
 				continue
 			}
 			day := byDate[b.Date]
 			day.Sessions++
+			acc := msByDate[b.Date]
+			if acc == nil {
+				acc = &[3]int64{}
+				msByDate[b.Date] = acc
+			}
 			switch kind {
 			case "interactive":
-				day.InteractiveSecs += secs
-				day.ForegroundSecs += secs
+				acc[0] += ms
 			case "passive":
-				day.PassiveSecs += secs
-				day.ForegroundSecs += secs
+				acc[1] += ms
 			case "background":
-				day.BackgroundSecs += secs
+				acc[2] += ms
 			}
 		}
+	}
+	for date, day := range byDate {
+		acc := msByDate[date]
+		if acc == nil {
+			continue
+		}
+		day.InteractiveSecs = roundSeconds(acc[0])
+		day.PassiveSecs = roundSeconds(acc[1])
+		day.ForegroundSecs = day.InteractiveSecs + day.PassiveSecs
+		day.BackgroundSecs = roundSeconds(acc[2])
 	}
 
 	out := make([]DayUsage, 0, len(buckets))
@@ -653,6 +712,7 @@ func (a *AppStore) hourlyBreakdown(day string, loc *time.Location) ([]HourUsage,
 	for h := range out {
 		out[h].Hour = h
 	}
+	var msByHour [24][3]int64 // per-hour [interactive, passive, background] ms
 	dayStart := buckets[0].Start
 	dayEnd := buckets[0].End
 	for _, row := range rows {
@@ -690,27 +750,31 @@ func (a *AppStore) hourlyBreakdown(day string, loc *time.Location) ([]HourUsage,
 			if chunkEnd.After(hourEnd) {
 				chunkEnd = hourEnd
 			}
-			secs := int64(chunkEnd.Sub(cursor) / time.Second)
-			if secs > 0 {
+			if ms := chunkEnd.Sub(cursor).Milliseconds(); ms > 0 {
 				hour := cursor.In(loc).Hour()
-				h := &out[hour]
 				if !seenHours[hour] {
 					seenHours[hour] = true
-					h.Sessions++
+					out[hour].Sessions++
 				}
 				switch kind {
 				case "interactive":
-					h.InteractiveSecs += secs
-					h.ForegroundSecs += secs
+					msByHour[hour][0] += ms
 				case "passive":
-					h.PassiveSecs += secs
-					h.ForegroundSecs += secs
+					msByHour[hour][1] += ms
 				case "background":
-					h.BackgroundSecs += secs
+					msByHour[hour][2] += ms
 				}
 			}
 			cursor = chunkEnd
 		}
+	}
+	for hour := range out {
+		inter := roundSeconds(msByHour[hour][0])
+		passive := roundSeconds(msByHour[hour][1])
+		out[hour].InteractiveSecs = inter
+		out[hour].PassiveSecs = passive
+		out[hour].ForegroundSecs = inter + passive
+		out[hour].BackgroundSecs = roundSeconds(msByHour[hour][2])
 	}
 	return out, nil
 }
@@ -804,7 +868,7 @@ func (a *AppStore) appSessions(appKey string, r StatsRange, limit int, loc *time
 		if err != nil || !end.After(start) {
 			continue
 		}
-		secs := overlapSeconds(start, end, spanStart, spanEnd)
+		secs := roundSeconds(overlapMillis(start, end, spanStart, spanEnd))
 		if secs <= 0 {
 			continue
 		}
@@ -814,4 +878,190 @@ func (a *AppStore) appSessions(appKey string, r StatsRange, limit int, loc *time
 		out = append(out, row)
 	}
 	return out, rows.Err()
+}
+
+// UsageSummary is the range-wide aggregate for the statistics header cards.
+type UsageSummary struct {
+	From               string `json:"from"`
+	To                 string `json:"to"`
+	ForegroundSeconds  int64  `json:"foreground_seconds"`
+	InteractiveSeconds int64  `json:"interactive_seconds"`
+	PassiveSeconds     int64  `json:"passive_seconds"`
+	BackgroundSeconds  int64  `json:"background_seconds"`
+	Sessions           int    `json:"sessions"`
+	AppCount           int    `json:"app_count"`
+	ActiveDays         int    `json:"active_days"`
+}
+
+// UsageSummary aggregates a range across apps in one call.
+func (a *AppStore) UsageSummary(r StatsRange) (UsageSummary, error) {
+	usage, err := a.UsageRange(r)
+	if err != nil {
+		return UsageSummary{}, err
+	}
+	daily, err := a.DailySeries(r)
+	if err != nil {
+		return UsageSummary{}, err
+	}
+	s := UsageSummary{From: r.From, To: r.To, AppCount: len(usage)}
+	for _, u := range usage {
+		s.ForegroundSeconds += u.ForegroundSecs
+		s.InteractiveSeconds += u.InteractiveSecs
+		s.PassiveSeconds += u.PassiveSecs
+		s.BackgroundSeconds += u.BackgroundSecs
+		s.Sessions += u.Sessions
+	}
+	for _, d := range daily {
+		if d.ForegroundSecs > 0 {
+			s.ActiveDays++
+		}
+	}
+	return s, nil
+}
+
+// DaySwitches is one day's context-shift count.
+type DaySwitches struct {
+	Date  string `json:"date"`
+	Count int    `json:"count"`
+}
+
+// SwitchStats reports context shifts: the number of times the foreground
+// application changed between consecutive recorded session slices.
+// (A same-app change between interactive and passive is not a switch.)
+type SwitchStats struct {
+	From  string        `json:"from"`
+	To    string        `json:"to"`
+	Total int           `json:"total"`
+	ByDay []DaySwitches `json:"by_day"`
+}
+
+// SwitchCount returns the context-shift statistics over an inclusive range.
+func (a *AppStore) SwitchCount(r StatsRange) (SwitchStats, error) {
+	loc := a.loc()
+	buckets, err := rangeWindow(r, loc)
+	if err != nil {
+		return SwitchStats{}, err
+	}
+	rows, err := a.sessionsInSpan(buckets)
+	if err != nil {
+		return SwitchStats{}, err
+	}
+	out := SwitchStats{From: r.From, To: r.To}
+	index := make(map[string]int, len(buckets))
+	for i, b := range buckets {
+		out.ByDay = append(out.ByDay, DaySwitches{Date: b.Date})
+		index[b.Date] = i
+	}
+	prev := ""
+	for _, row := range rows {
+		key := row.key
+		if prev != "" && key != prev {
+			start, perr := parseTime(row.start)
+			if perr == nil {
+				day := start.In(loc).Format(dateLayout)
+				if i, ok := index[day]; ok {
+					out.ByDay[i].Count++
+				}
+			}
+			out.Total++
+		}
+		prev = key
+	}
+	return out, nil
+}
+
+// HourAppUsage is one hour's usage for one application (hourly matrix cell).
+type HourAppUsage struct {
+	Hour               int    `json:"hour"`
+	AppKey             string `json:"app_key"`
+	Name               string `json:"name"`
+	ForegroundSeconds  int64  `json:"foreground_seconds"`
+	InteractiveSeconds int64  `json:"interactive_seconds"`
+	PassiveSeconds     int64  `json:"passive_seconds"`
+}
+
+// HourlyBreakdownByApp returns per-hour, per-app usage for one day (only
+// nonzero cells), sorted by hour then foreground seconds descending.
+func (a *AppStore) HourlyBreakdownByApp(day string) ([]HourAppUsage, error) {
+	loc := a.loc()
+	win, winEnd, err := dayWindow(day, loc)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.sessionsInSpan([]dayBucket{{Date: day, Start: win, End: winEnd}})
+	if err != nil {
+		return nil, err
+	}
+	type cell struct {
+		hour int
+		app  string
+	}
+	msBy := map[cell]*[2]int64{}
+	names := map[string]string{}
+	for _, row := range rows {
+		start, err := parseTime(row.start)
+		if err != nil {
+			continue
+		}
+		end, err := parseTime(row.end)
+		if err != nil || !end.After(start) {
+			continue
+		}
+		kind := overlapKind(row.typ)
+		if kind == "other" {
+			continue
+		}
+		names[row.key] = row.name
+		cursor := start
+		if cursor.Before(win) {
+			cursor = win
+		}
+		if end.After(winEnd) {
+			end = winEnd
+		}
+		for cursor.Before(end) {
+			hourEnd := time.Date(cursor.Year(), cursor.Month(), cursor.Day(), cursor.Hour()+1, 0, 0, 0, loc)
+			if !hourEnd.After(cursor) {
+				hourEnd = cursor.Add(time.Hour)
+			}
+			chunkEnd := end
+			if chunkEnd.After(hourEnd) {
+				chunkEnd = hourEnd
+			}
+			if ms := chunkEnd.Sub(cursor).Milliseconds(); ms > 0 {
+				c := cell{cursor.In(loc).Hour(), row.key}
+				acc := msBy[c]
+				if acc == nil {
+					acc = &[2]int64{}
+					msBy[c] = acc
+				}
+				if kind == "interactive" {
+					acc[0] += ms
+				} else if kind == "passive" {
+					acc[1] += ms
+				}
+			}
+			cursor = chunkEnd
+		}
+	}
+	out := make([]HourAppUsage, 0, len(msBy))
+	for c, acc := range msBy {
+		inter := roundSeconds(acc[0])
+		passive := roundSeconds(acc[1])
+		if inter+passive == 0 {
+			continue
+		}
+		out = append(out, HourAppUsage{Hour: c.hour, AppKey: c.app, Name: names[c.app],
+			ForegroundSeconds: inter + passive, InteractiveSeconds: inter, PassiveSeconds: passive})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Hour != out[j].Hour {
+			return out[i].Hour < out[j].Hour
+		}
+		if out[i].ForegroundSeconds != out[j].ForegroundSeconds {
+			return out[i].ForegroundSeconds > out[j].ForegroundSeconds
+		}
+		return out[i].AppKey < out[j].AppKey
+	})
+	return out, nil
 }

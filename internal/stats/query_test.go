@@ -282,9 +282,17 @@ func TestParseStatsRangeDefaultsAndValidation(t *testing.T) {
 	if err != nil || def.From != "2026-03-10" || def.To != "2026-03-10" {
 		t.Fatalf("default range = %+v err=%v", def, err)
 	}
-	single, err := ParseStatsRange("2026-03-07", "", loc, now)
-	if err != nil || single.From != "2026-03-07" || single.To != "2026-03-07" {
-		t.Fatalf("from-only range = %+v err=%v", single, err)
+	// from-only is open-ended through today; to-only is a single day.
+	fromOnly, err := ParseStatsRange("2026-03-07", "", loc, now)
+	if err != nil || fromOnly.From != "2026-03-07" || fromOnly.To != "2026-03-10" {
+		t.Fatalf("from-only range = %+v err=%v", fromOnly, err)
+	}
+	toOnly, err := ParseStatsRange("", "2026-03-07", loc, now)
+	if err != nil || toOnly.From != "2026-03-07" || toOnly.To != "2026-03-07" {
+		t.Fatalf("to-only range = %+v err=%v", toOnly, err)
+	}
+	if _, err := ParseStatsRange("2025-01-01", "2026-03-10", loc, now); err == nil {
+		t.Fatal("range over MaxRangeDays must fail")
 	}
 	multi, err := ParseStatsRange("2026-03-01", "2026-03-10", loc, now)
 	if err != nil || multi.From != "2026-03-01" || multi.To != "2026-03-10" {

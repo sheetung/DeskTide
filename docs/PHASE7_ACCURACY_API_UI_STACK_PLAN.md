@@ -157,8 +157,9 @@
 
 - [x] 7.0a 新增 `internal/stats/accuracy_test.go`（跨视图不变量/行一致性/DST 回拨）
 - [x] 7.0b 修 collector poll-fallback 顺序 bug（A1）
-- [ ] 7.1 准确性修正：A2 毫秒四舍五入、A3 范围上限、A5/A6 语义与文档、A4 处理 summary 表
-- [ ] 7.2 API 完善：summary / categories / switches / hourly-by-app / export / 参数规范
+- [x] 7.1 准确性修正（2026-12-26）：A2 已改 `overlapMillis` 毫秒累计 + `roundSeconds`（每输出桶半入一次）；A3 已加 `MaxRangeDays=400`（ParseStatsRange + rangeWindow 双校验）；A6 语义统一（from-only=至今，to-only=单日，both-empty=今天）；A7 `30d` 提醒统计后端支持（normalizeRange/Summary）；A5 文档化（go doc 注释已写）；A4 `application_daily_summary` 保留为明细派生缓存（不再当读真相；`TestFlushRebuildsSummaryFromDetail` 继续守卫）。新增 `TestAccuracySubSecondRounding` / `TestAccuracySummarySwitchesAndHourlyByApp`；`TestParseStatsRangeDefaultsAndValidation` 更新。
+- [x] 7.2 API 完善（本轮部分）：新增 `GET /api/app-usage/summary?from&to`（UsageSummary：foreground/interactive/passive/background/sessions/app_count/active_days）、`GET /api/app-usage/switches?from&to`（SwitchStats：total + by_day[{date,count}]，定义=相邻切片 app_key 变化）、`GET /api/app-usage/hourly?date&by=app`（HourlyAppUsage[] 每小时每应用）。server_test 增 8 条路径断言。待办：categories、export、compare。
+- [ ] 7.3 待办：categories（applications.category 启用 + API）、export、compare、405 方法语义
 - [ ] 8.0 设计系统落 token（Fluent 2）+ React/Vite 脚手架
 - [ ] 9.0 Stats → Timeline → Weekly → Apps → Settings 页面重做
 - [ ] 10.0 回归门禁（go test -race / check-ui / ui-smoke / ui-errors / 构建）
