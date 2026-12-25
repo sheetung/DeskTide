@@ -249,12 +249,6 @@ func (c *statsCollector) tick(now time.Time, lastFlush, lastHeartbeat, lastPrune
 	pumpMissing := a.pump == nil
 	a.snapshotMu.Unlock()
 
-	// Feed the tracker each tick; it decides when a session ends (lock,
-	// suspend, away) and reclassifies interactive vs passive.
-	if a.tracker != nil && cfg.AppTrackingEnabled {
-		a.tracker.OnTick(state, now, now.Add(-idle))
-	}
-
 	// Poll fallback when no event pump is running: re-read the foreground
 	// window each tick so app tracking still works. This must happen before
 	// OnTick so a new window gets the tick's state; when the pump is present
@@ -272,6 +266,12 @@ func (c *statsCollector) tick(now time.Time, lastFlush, lastHeartbeat, lastPrune
 				a.tracker.OnForeground(info, now, now.Add(-idle))
 			}
 		}
+	}
+
+	// Feed the tracker each tick; it decides when a session ends (lock,
+	// suspend, away) and reclassifies interactive vs passive.
+	if a.tracker != nil && cfg.AppTrackingEnabled {
+		a.tracker.OnTick(state, now, now.Add(-idle))
 	}
 
 	// Batched persistence: flush pending sessions every FlushInterval.
