@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"stand-reminder/internal/app"
+	"desktide/internal/app"
 )
 
 // newWebTestApp builds a real App over a throwaway database without starting

@@ -52,7 +52,7 @@ func Default() Config {
 		RemindAfterMinutes:   45,
 		IdleResetMinutes:     5,
 		CheckIntervalSeconds: 5,
-		NotificationTitle:    "Stand Reminder",
+		NotificationTitle:    "DeskTide",
 		NotificationMessage:  "You've been active for a while. Time to stand up and stretch.",
 		Theme:                "system",
 

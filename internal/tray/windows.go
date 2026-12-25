@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"unsafe"
 
-	appassets "stand-reminder/assets"
-	"stand-reminder/internal/deeplink"
-	"stand-reminder/internal/desktop"
-	webui "stand-reminder/internal/web"
+	appassets "desktide/assets"
+	"desktide/internal/deeplink"
+	"desktide/internal/desktop"
+	webui "desktide/internal/web"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -106,7 +106,7 @@ const (
 
 const (
 	runKeyPath   = `Software\Microsoft\Windows\CurrentVersion\Run`
-	runValueName = "StandReminder"
+	runValueName = "DeskTide"
 )
 
 type point struct {
@@ -166,7 +166,7 @@ var (
 	trayTooltipCached     string
 	taskbarCreatedMessage uint32
 	trayProc              = syscall.NewCallback(wndProc)
-	classNamePtr          = syscall.StringToUTF16Ptr("StandReminderTrayWindow")
+	classNamePtr          = syscall.StringToUTF16Ptr("DeskTideTrayWindow")
 )
 
 type StateInfo struct {
@@ -210,7 +210,7 @@ func Run(localeProvider func() string, stateProvider func() StateInfo) error {
 	hwnd, _, err := procCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(classNamePtr)),
-		uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("Stand Reminder"))),
+		uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("DeskTide"))),
 		0,
 		cwUseDefault,
 		cwUseDefault,
@@ -511,7 +511,7 @@ func canBreak(state StateInfo) bool {
 }
 
 func loadTrayIcon() uintptr {
-	iconPath, err := writeTempIconFile(appassets.StandReminderICO)
+	iconPath, err := writeTempIconFile(appassets.DeskTideICO)
 	if err == nil {
 		defer os.Remove(iconPath)
 		ptr := syscall.StringToUTF16Ptr(iconPath)
@@ -526,14 +526,14 @@ func loadTrayIcon() uintptr {
 
 func loadTrayIcons() map[string]uintptr {
 	icons := map[string]uintptr{
-		"":                   loadTrayIconFromBytes(appassets.StandReminderBlackICO),
-		"active":             loadTrayIconFromBytes(appassets.StandReminderBlackICO),
-		"paused":             loadTrayIconFromBytes(appassets.StandReminderGrayICO),
-		"manual_paused":      loadTrayIconFromBytes(appassets.StandReminderGrayICO),
-		"break_mode":         loadTrayIconFromBytes(appassets.StandReminderBlueICO),
-		"idle":               loadTrayIconFromBytes(appassets.StandReminderDarkGrayICO),
-		"idle_reset":         loadTrayIconFromBytes(appassets.StandReminderGreenICO),
-		"reminder_triggered": loadTrayIconFromBytes(appassets.StandReminderRedICO),
+		"":                   loadTrayIconFromBytes(appassets.DeskTideBlackICO),
+		"active":             loadTrayIconFromBytes(appassets.DeskTideBlackICO),
+		"paused":             loadTrayIconFromBytes(appassets.DeskTideGrayICO),
+		"manual_paused":      loadTrayIconFromBytes(appassets.DeskTideGrayICO),
+		"break_mode":         loadTrayIconFromBytes(appassets.DeskTideBlueICO),
+		"idle":               loadTrayIconFromBytes(appassets.DeskTideDarkGrayICO),
+		"idle_reset":         loadTrayIconFromBytes(appassets.DeskTideGreenICO),
+		"reminder_triggered": loadTrayIconFromBytes(appassets.DeskTideRedICO),
 	}
 	for key, icon := range icons {
 		if icon == 0 {
@@ -604,15 +604,15 @@ func currentTooltip(state StateInfo) string {
 	label := localizedStatus(locale, state.Status)
 	switch state.Status {
 	case "break_mode":
-		return fmt.Sprintf("Stand Reminder | %s %s", label, formatClockShort(state.RemainingSeconds))
+		return fmt.Sprintf("DeskTide | %s %s", label, formatClockShort(state.RemainingSeconds))
 	case "reminder_triggered":
-		return fmt.Sprintf("Stand Reminder | %s %s", label, formatAccumulated(locale, state.AccumulatedSeconds))
+		return fmt.Sprintf("DeskTide | %s %s", label, formatAccumulated(locale, state.AccumulatedSeconds))
 	case "manual_paused", "paused":
-		return fmt.Sprintf("Stand Reminder | %s %s", label, formatAccumulated(locale, state.AccumulatedSeconds))
+		return fmt.Sprintf("DeskTide | %s %s", label, formatAccumulated(locale, state.AccumulatedSeconds))
 	case "idle", "idle_reset":
-		return fmt.Sprintf("Stand Reminder | %s %s", label, formatIdle(locale, state.IdleSeconds))
+		return fmt.Sprintf("DeskTide | %s %s", label, formatIdle(locale, state.IdleSeconds))
 	default:
-		return fmt.Sprintf("Stand Reminder | %s %s %s", label, formatAccumulated(locale, state.AccumulatedSeconds), formatRemaining(locale, state.RemainingSeconds))
+		return fmt.Sprintf("DeskTide | %s %s %s", label, formatAccumulated(locale, state.AccumulatedSeconds), formatRemaining(locale, state.RemainingSeconds))
 	}
 }
 
@@ -727,7 +727,7 @@ func loadTrayIconFromBytes(data []byte) uintptr {
 }
 
 func writeTempIconFile(data []byte) (string, error) {
-	file, err := os.CreateTemp("", "stand-reminder-*.ico")
+	file, err := os.CreateTemp("", "desktide-*.ico")
 	if err != nil {
 		return "", err
 	}

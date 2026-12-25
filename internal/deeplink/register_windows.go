@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/windows/registry"
 
-	"stand-reminder/internal/protocol"
+	"desktide/internal/protocol"
 )
 
 const classesKeyPath = `Software\Classes\` + protocol.Scheme
@@ -25,7 +25,7 @@ func RegisterCurrentExecutable() error {
 	}
 	defer root.Close()
 
-	if err := root.SetStringValue("", "URL:Stand Reminder Protocol"); err != nil {
+	if err := root.SetStringValue("", "URL:DeskTide Protocol"); err != nil {
 		return fmt.Errorf("set protocol description: %w", err)
 	}
 	if err := root.SetStringValue("URL Protocol", ""); err != nil {

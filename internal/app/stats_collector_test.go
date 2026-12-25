@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"stand-reminder/internal/activity"
-	"stand-reminder/internal/stats"
-	"stand-reminder/internal/tracker"
+	"desktide/internal/activity"
+	"desktide/internal/stats"
+	"desktide/internal/tracker"
 )
 
 // scriptedDetector returns a fixed idle duration (or error), for driving the

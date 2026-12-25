@@ -3,7 +3,7 @@ package stats
 import (
 	"fmt"
 
-	"stand-reminder/internal/config"
+	"desktide/internal/config"
 )
 
 // currentSchemaVersion is the PRAGMA user_version this build migrates to.

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"stand-reminder/internal/config"
+	"desktide/internal/config"
 )
 
 func TestMigrateFreshDB(t *testing.T) {

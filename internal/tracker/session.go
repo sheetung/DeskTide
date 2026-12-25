@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"stand-reminder/internal/activity"
+	"desktide/internal/activity"
 )
 
 // NoiseFloor is how short a foreground focus may be and still be absorbed

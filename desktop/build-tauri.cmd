@@ -19,10 +19,10 @@ call npx.cmd tauri build --no-bundle
 if errorlevel 1 exit /b 1
 
 REM The Go tray looks for the shell next to its own executable.
-copy /Y "src-tauri\_target\release\stand-reminder-desktop.exe" "..\stand-reminder-desktop.exe" >nul
+copy /Y "src-tauri\_target\release\desktide-desktop.exe" "..\desktide-desktop.exe" >nul
 if errorlevel 1 (
   echo Failed to copy the control center shell.
   exit /b 1
 )
 
-echo Control center shell built: ..\stand-reminder-desktop.exe
+echo Control center shell built: ..\desktide-desktop.exe

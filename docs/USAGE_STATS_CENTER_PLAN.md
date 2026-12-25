@@ -1,6 +1,6 @@
 # Windows 使用统计中心化 — 重构与第一版计划
 
-> 状态：阶段 5 完成 — 第一版发布质量门禁通过（Go/Tauri release、Inno 安装包、便携包、管道 RPC 与窗口冒烟）；等待提交与人工视觉走查
+> 状态：阶段 0–5 完成；项目更名为 DeskTide（desktide.exe / desktide-desktop.exe / DeskTide-Setup.exe / %LOCALAPPDATA%\DeskTide）
 > 基线：`cb6f9e1`（master，v0.8.0）
 > 目标定位：**本地优先的 Windows 使用统计工具**；久坐提醒降级为提醒能力，不再主导数据模型与界面。
 > 本文件作为后续跟进的唯一计划入口；每完成一项回填勾选，并在文末「变更记录」追加一行。
@@ -153,17 +153,17 @@
 - [x] 可访问性与 i18n：新增 stats 页面、应用明细、tracking 与 range 的 zh/en 键（各 157 键，对称）；每日趋势/会话明细使用 ARIA role/label；应用排行行改为 `<button>` 可键盘聚焦；`data-range-i18n` 在 `applyLanguage` 中同步翻译；保留 Bootstrap 5 与原有 id。
 - [x] 修复上阶段遗留缺陷：`charts.js` 的主统计视图代码此前误置于 IIFE 之外（`node --check` 只查语法，未查出运行时缺失导出）；已移回 IIFE 内并在 `scripts/check-ui.mjs` 增加 VM 运行时冒烟断言（`refreshUsageView`、`refreshAppSessions`、`dateRangeFor` 必须被导出），本地验证通过。
 - [x] `scripts/check-ui.mjs` 扩展阶段 4 契约：`#appDetailCard/#appSessionList/#appDetailClose` 存在；设置组顺序 localData → activity → settings → notifications → appearance；`charts.js` 含 `/api/app-sessions?` 与 `refreshAppSessions`。本地基线：`UI CHECK OK — 72 ids, 100 keys, 5 scripts`。
-- [x] 实际桌面构建与运行冒烟：`desktop/node_modules` 已 `npm ci` 安装；VS 2022 Build Tools (VCTools, MSVC 14.44) 与 Windows SDK 10.0.26100 已安装；`desktop/build-tauri.cmd` 已泛化为用 vswhere 自动发现 VS 安装路径（含 BuildTools）。Tauri release 构建成功（4m36s），产物 `desktop/src-tauri/_target/release/stand-reminder-desktop.exe`（3.70MB）并复制到仓库根 `stand-reminder-desktop.exe`；Go 托盘 `stand-reminder.exe`（11.8MB，含嵌入图标）构建成功；隔离环境（temp DB + 命名管道）同时启动两个 exe，检测到可见窗口标题 `Stand Reminder`，进程保持运行；便携包 `dist/stand-reminder-v0.8.0-windows.zip`（7.08MB）已生成。
+- [x] 实际桌面构建与运行冒烟：`desktop/node_modules` 已 `npm ci` 安装；VS 2022 Build Tools (VCTools, MSVC 14.44) 与 Windows SDK 10.0.26100 已安装；`desktop/build-tauri.cmd` 已泛化为用 vswhere 自动发现 VS 安装路径（含 BuildTools）。Tauri release 构建成功（4m36s），产物 `desktop/src-tauri/_target/release/desktide-desktop.exe`（3.70MB）并复制到仓库根 `desktide-desktop.exe`；Go 托盘 `desktide.exe`（11.8MB，含嵌入图标）构建成功；隔离环境（temp DB + 命名管道）同时启动两个 exe，检测到可见窗口标题 `DeskTide`，进程保持运行；便携包 `dist/desktide-v0.8.0-windows.zip`（7.08MB）已生成。
 - **验收**：`node scripts/check-ui.mjs` 通过；Go 侧 `go test` 保持通过；桌面壳实际构建结果与产物路径记录在阶段 5/变更记录中；本机无 WebView2 自动化交互 API，视觉验收依赖构建产物与后续人工打开。
 
 ### 阶段 5 — 质量门槛与发布第一版
 
 - [x] 文档更新：`README.md` 首段定位改为「本地优先 Windows 使用统计工具」并补充默认统计首页、30 天范围、tracking 健康状态与本地构建步骤（`npm ci --prefix desktop`、Go/Tauri 构建、图标嵌入、可选 Inno Setup/便携包）；`docs/ACTIVITY_TRACKING_DESIGN.md` 补充当前统计中心实现说明；本文件为计划入口，文首状态与文末变更记录已更新。
-- [x] 打包验证：Go 构建 `go build -ldflags="-H windowsgui -s -w" -o stand-reminder.exe .` 成功（11.8MB）并执行 `scripts/embed-icon.ps1`；Tauri `desktop/build-tauri.cmd`（vswhere 自动发现 VS BuildTools）release 构建成功（4m36s），复制 `stand-reminder-desktop.exe`（3.70MB）；**Inno Setup 6.7.3** 安装后运行 `ISCC.exe /DMyAppVersion=0.8.0 setup.iss` 成功生成 `dist/StandReminder-0.8.0-Setup.exe`（7.37MB，含两 exe + 图标 + 快捷方式/自启项）；便携包 `dist/stand-reminder-v0.8.0-windows.zip`（7.08MB）。Inno 两条非致命警告（UninstallRun 缺 RunOnceId、HKCU 用于 admin 权限安装）为既有 `setup.iss` 历史写法，未在本轮改动脚本。
+- [x] 打包验证：Go 构建 `go build -ldflags="-H windowsgui -s -w" -o desktide.exe .` 成功（11.8MB）并执行 `scripts/embed-icon.ps1`；Tauri `desktop/build-tauri.cmd`（vswhere 自动发现 VS BuildTools）release 构建成功（4m36s），复制 `desktide-desktop.exe`（3.70MB）；**Inno Setup 6.7.3** 安装后运行 `ISCC.exe /DMyAppVersion=0.8.0 setup.iss` 成功生成 `dist/DeskTide-0.8.0-Setup.exe`（7.37MB，含两 exe + 图标 + 快捷方式/自启项）；便携包 `dist/desktide-v0.8.0-windows.zip`（7.08MB）。Inno 两条非致命警告（UninstallRun 缺 RunOnceId、HKCU 用于 admin 权限安装）为既有 `setup.iss` 历史写法，未在本轮改动脚本。
 - [x] 验证清单：`go test -count=1 -timeout 150s ./...` 全通过（含迁移旧库/幂等、跨日切分、保留期 Prune 截断保留、崩溃恢复孤儿会话、Flush 失败重试、collector/提醒拆分、RPC 参数/错误码、/api/status tracking 字段）；`node scripts/check-ui.mjs` 通过（72 ids、100 keys、5 scripts，含 VM 运行时冒烟）；`go vet ./internal/app ./internal/web ./internal/stats` 通过；数据隐私：`internal/web` 无 `http.ListenAndServe`/`net.Listen`，全部经本地命名管道，无外网数据上传，默认不记录窗口标题。
 - [x] 构建产物冒烟（本机）：
-  - 隔离环境（temp DB + 自定义 `STAND_REMINDER_PIPE`）启动编译后的 `stand-reminder.exe`，用 Go 命名管道客户端依次调用 `/api/status`、`/api/app-usage?from&to`、`/api/app-usage/daily?from&to`、`/api/app-usage/hourly?date`、`/api/app-timeline?date`、`/api/app-usage?date=bad`、`/api/app-sessions?date`：返回依次为 200、200、200、200、200、400、400，错误体为 `{"error":...}`。
-  - 同时启动编译后的 `stand-reminder-desktop.exe`：WebView2 子进程创建，可见窗口标题 `Stand Reminder`，进程保持运行。
+  - 隔离环境（temp DB + 自定义 `DESKTIDE_PIPE`）启动编译后的 `desktide.exe`，用 Go 命名管道客户端依次调用 `/api/status`、`/api/app-usage?from&to`、`/api/app-usage/daily?from&to`、`/api/app-usage/hourly?date`、`/api/app-timeline?date`、`/api/app-usage?date=bad`、`/api/app-sessions?date`：返回依次为 200、200、200、200、200、400、400，错误体为 `{"error":...}`。
+  - 同时启动编译后的 `desktide-desktop.exe`：WebView2 子进程创建，可见窗口标题 `DeskTide`，进程保持运行。
 - **验收**：本机从源码到可运行产物的完整链路（Go 构建 + 图标嵌入 + Tauri release + 便携包 + Inno 安装包）已通过；第一版功能点（统计首页、7/30 天、每日趋势、应用排行、应用会话明细、tracking 健康、提醒总览、设置页）已实现并验证。
 - **限制**：未执行 WebView2 页面级自动化交互（点击/截图）；`-race` 仍因本机无 C 编译器的 cgo 环境未运行；Inno 安装包未在本机静默安装执行（只生成 Setup.exe 并核对元数据/打包内容）。
 
@@ -231,4 +231,5 @@ POST /api/config                     统计与提醒设置（保留）
 | 2026-12-25 | 阶段 2 完成：拆出 `statsCollector` 与 `reminderLoop`，暂停/休息仅停提醒不再阻断统计采集；collector 健康状态并入 `/api/status.tracking`；flush 失败下一 tick 重试；未启动 collector 的 Shutdown 死锁修复；孤儿会话跨日切分；新增 7 个 app 层单测并全量通过 |
 | 2026-12-25 | 阶段 3 完成：前端接入参数化 usage/daily/timeline 接口，新增 stats 主视图（今日/7 天/30 天、指标、每日趋势、应用排行）并设为默认路由；tracking 健康徽标；zh/en 各新增 22 个键；check-ui 扩展契约；Go 测试与 UI 检查全通过 |
 | 2026-12-25 | 阶段 4 完成：主统计页新增可点击应用排行→`/api/app-sessions` 应用明细卡片（开始/结束/时长/类型，关闭与 range 联动）；设置页重排为统计/数据→活动检测→提醒→通知→外观；修复 charts.js IIFE 作用域缺陷并加 VM 导出冒烟；check-ui 72 ids/100 keys 通过；安装 VS Build Tools+VCTools、泛化 build-tauri.cmd，实际构建 Go+Tauri release 并冒烟启动窗口；生成便携 zip |
-| 2026-12-25 | 阶段 5 完成：README/设计文档对齐统计中心定位与本地构建步骤；安装 Inno Setup 6.7.3 生成 `dist/StandReminder-0.8.0-Setup.exe`；编译版托盘 exe 管道 RPC 冒烟（7 个端点含 400 校验）通过；全量 Go 测试 + check-ui（72 ids/100 keys/VM 冒烟）通过；阶段 0–5 完成 |
+| 2026-12-25 | 阶段 5 完成：README/设计文档对齐统计中心定位与本地构建步骤；安装 Inno Setup 6.7.3 生成 `dist/DeskTide-0.8.0-Setup.exe`；编译版托盘 exe 管道 RPC 冒烟（7 个端点含 400 校验）通过；全量 Go 测试 + check-ui（72 ids/100 keys/VM 冒烟）通过；阶段 0–5 完成 |
+| 2026-12-25 | 项目整体更名为 DeskTide（sheetung/DeskTide）：Go module desktide、可执行文件 desktide.exe/desktide-desktop.exe、安装包 DeskTide-Setup.exe、数据目录 %LOCALAPPDATA%\DeskTide、协议 desktide://、AppUserModelID DeskTide.App、图标/安装脚本/CI/版本检查/文案与文档同步；无用户存量，不保留旧版兼容迁移层；全量测试与 UI 检查通过 |

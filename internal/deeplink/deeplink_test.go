@@ -3,7 +3,7 @@ package deeplink
 import (
 	"testing"
 
-	"stand-reminder/internal/protocol"
+	"desktide/internal/protocol"
 )
 
 func TestOpenActionUsesDesktopProtocol(t *testing.T) {

@@ -3,7 +3,7 @@ package protocol
 import "testing"
 
 func TestParseActionArg(t *testing.T) {
-	action, ok := ParseActionArg([]string{"standreminder://action?action=break"})
+	action, ok := ParseActionArg([]string{"desktide://action?action=break"})
 	if !ok {
 		t.Fatal("expected deeplink action to be detected")
 	}

@@ -1,7 +1,7 @@
 package reminder
 
 import (
-	"stand-reminder/internal/activity"
+	"desktide/internal/activity"
 	"time"
 )
 

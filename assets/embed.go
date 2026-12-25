@@ -2,23 +2,23 @@ package assets
 
 import _ "embed"
 
-//go:embed stand_reminder_black.ico
-var StandReminderICO []byte
+//go:embed desktide_black.ico
+var DeskTideICO []byte
 
-//go:embed stand_reminder_black.ico
-var StandReminderBlackICO []byte
+//go:embed desktide_black.ico
+var DeskTideBlackICO []byte
 
-//go:embed stand_reminder_dark_gray.ico
-var StandReminderDarkGrayICO []byte
+//go:embed desktide_dark_gray.ico
+var DeskTideDarkGrayICO []byte
 
-//go:embed stand_reminder_gray.ico
-var StandReminderGrayICO []byte
+//go:embed desktide_gray.ico
+var DeskTideGrayICO []byte
 
-//go:embed stand_reminder_green.ico
-var StandReminderGreenICO []byte
+//go:embed desktide_green.ico
+var DeskTideGreenICO []byte
 
-//go:embed stand_reminder_blue.ico
-var StandReminderBlueICO []byte
+//go:embed desktide_blue.ico
+var DeskTideBlueICO []byte
 
-//go:embed stand_reminder_red.ico
-var StandReminderRedICO []byte
+//go:embed desktide_red.ico
+var DeskTideRedICO []byte

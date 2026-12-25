@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"stand-reminder/internal/activity"
+	"desktide/internal/activity"
 )
 
 func TestTrackerRecordsSessionAboveNoiseFloor(t *testing.T) {

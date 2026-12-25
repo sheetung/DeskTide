@@ -6,13 +6,13 @@ import (
 	"sync"
 	"time"
 
-	"stand-reminder/internal/activity"
-	"stand-reminder/internal/config"
-	"stand-reminder/internal/notify"
-	"stand-reminder/internal/reminder"
-	"stand-reminder/internal/stats"
-	"stand-reminder/internal/tracker"
-	"stand-reminder/internal/version"
+	"desktide/internal/activity"
+	"desktide/internal/config"
+	"desktide/internal/notify"
+	"desktide/internal/reminder"
+	"desktide/internal/stats"
+	"desktide/internal/tracker"
+	"desktide/internal/version"
 )
 
 const (
@@ -578,7 +578,7 @@ func (a *App) SetLocale(locale string) error {
 	if prevLocale != a.locale {
 		enDef := "You've been active for a while. Time to stand up and stretch."
 		zhDef := "你已经坐了一段时间了，起来活动一下吧。"
-		enTitle := "Stand Reminder"
+		enTitle := "DeskTide"
 		zhTitle := "久坐提醒"
 
 		if a.locale == "zh-CN" && a.state.NotificationTitle == enTitle && a.state.NotificationMessage == enDef {
@@ -664,7 +664,7 @@ func (a *App) EnsureNotificationShortcut() error {
 
 func (a *App) NotifyStarted() error {
 	err := a.notifier.Notify(
-		"Stand Reminder Started",
+		"DeskTide Started",
 		"Running in the system tray. Click the tray icon to open Control Center.",
 	)
 	if err != nil {

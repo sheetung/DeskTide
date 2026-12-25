@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"stand-reminder/internal/pipe"
-	webui "stand-reminder/internal/web"
+	"desktide/internal/pipe"
+	webui "desktide/internal/web"
 )
 
 // SendAction is used by a notification's short-lived protocol process. It does
@@ -80,5 +80,5 @@ func openPipe() (*os.File, error) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return nil, fmt.Errorf("connect desktop pipe (is Stand Reminder running?): %w", lastErr)
+	return nil, fmt.Errorf("connect desktop pipe (is DeskTide running?): %w", lastErr)
 }

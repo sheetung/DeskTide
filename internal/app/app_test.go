@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"stand-reminder/internal/activity"
-	"stand-reminder/internal/config"
+	"desktide/internal/activity"
+	"desktide/internal/config"
 )
 
 // A classic five-field payload (deeplinks, old frontends) must not reset the

@@ -1,5 +1,5 @@
 [package]
-name = "stand-reminder-desktop"
+name = "desktide-desktop"
 version = "0.8.0"
 edition = "2021"
 rust-version = "1.77"

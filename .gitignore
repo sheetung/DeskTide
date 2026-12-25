@@ -3,6 +3,8 @@
 .gopath/
 .codex/
 release/
+/desktide.exe
+/desktide-desktop.exe
 /stand-reminder.exe
 /stand-reminder-desktop.exe
 graphify-out/

@@ -13,11 +13,11 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"stand-reminder/internal/protocol"
+	"desktide/internal/protocol"
 )
 
 const (
-	appID            = "StandReminder.App"
+	appID            = "DeskTide.App"
 	showToastTimeout = 15 * time.Second
 )
 

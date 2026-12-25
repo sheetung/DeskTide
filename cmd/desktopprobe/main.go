@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"stand-reminder/internal/desktop"
+	"desktide/internal/desktop"
 )
 
 func main() {

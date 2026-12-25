@@ -11,7 +11,7 @@ import (
 
 const (
 	// GitHubAPIURL is the GitHub API endpoint for releases
-	GitHubAPIURL = "https://api.github.com/repos/sheetung/stand-Reminder/releases/latest"
+	GitHubAPIURL = "https://api.github.com/repos/sheetung/DeskTide/releases/latest"
 	// Timeout for version check requests
 	requestTimeout = 5 * time.Second
 )

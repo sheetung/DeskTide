@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"stand-reminder/internal/app"
-	"stand-reminder/internal/config"
-	"stand-reminder/internal/stats"
+	"desktide/internal/app"
+	"desktide/internal/config"
+	"desktide/internal/stats"
 )
 
 type Request struct {

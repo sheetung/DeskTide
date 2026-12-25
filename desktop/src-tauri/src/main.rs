@@ -140,8 +140,8 @@ fn send_request(connection: &mut Option<BufReader<File>>, request: &RpcRequest) 
 }
 
 fn connect() -> Result<File, String> {
-    let pipe_name = std::env::var("STAND_REMINDER_PIPE")
-        .map_err(|_| "Stand Reminder must start the desktop control center.".to_string())?;
+    let pipe_name = std::env::var("DESKTIDE_PIPE")
+        .map_err(|_| "DeskTide must start the desktop control center.".to_string())?;
     let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
     // The tray can open the shell just before the Go pipe starts listening.
     let mut last_error = 0;
@@ -166,7 +166,7 @@ fn connect() -> Result<File, String> {
         thread::sleep(Duration::from_millis(100));
     }
     Err(format!(
-        "Could not connect to Stand Reminder (Windows error {last_error})."
+        "Could not connect to DeskTide (Windows error {last_error})."
     ))
 }
 

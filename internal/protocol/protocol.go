@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	Scheme = "standreminder"
+	Scheme = "desktide"
 	Host   = "action"
 	// OpenURL opens the desktop control center rather than a browser page.
 	OpenURL = Scheme + "://" + Host + "?action=open"

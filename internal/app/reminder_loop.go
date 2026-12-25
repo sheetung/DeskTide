@@ -4,10 +4,10 @@ import (
 	"log"
 	"time"
 
-	"stand-reminder/internal/activity"
-	"stand-reminder/internal/config"
-	"stand-reminder/internal/reminder"
-	"stand-reminder/internal/stats"
+	"desktide/internal/activity"
+	"desktide/internal/config"
+	"desktide/internal/reminder"
+	"desktide/internal/stats"
 )
 
 // runReminderLoop is the reminder half of the old monolithic App.Run: it

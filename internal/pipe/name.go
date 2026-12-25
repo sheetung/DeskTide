@@ -21,11 +21,11 @@ var (
 // environment variable. The override still lets tests and the desktop shell
 // use an explicit name.
 func Name() string {
-	if override := os.Getenv("STAND_REMINDER_PIPE"); override != "" {
+	if override := os.Getenv("DESKTIDE_PIPE"); override != "" {
 		return override
 	}
 	nameOnce.Do(func() {
-		name = fmt.Sprintf(`\\.\pipe\StandReminder-%d`, sessionID())
+		name = fmt.Sprintf(`\\.\pipe\DeskTide-%d`, sessionID())
 	})
 	return name
 }

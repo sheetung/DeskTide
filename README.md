@@ -1,6 +1,12 @@
-# Stand Reminder
+# DeskTide
 
-Stand Reminder 是一个使用 Go 编写的本地优先 Windows 使用统计工具，同时内置久坐提醒。
+> Understand your desktop usage.
+
+一款轻量级、本地优先的 Windows 桌面使用统计与分析工具（**[sheetung/DeskTide](https://github.com/sheetung/DeskTide)**），同时内置久坐提醒。
+
+> A lightweight, privacy-first desktop usage tracker and analytics tool for Windows.
+
+`windows` · `golang` · `tauri` · `activity-tracker` · `time-tracking` · `desktop-analytics` · `local-first`
 
 它以 Windows 桌面使用统计为中心：常驻系统托盘，持续记录前台应用使用时长（交互 / 被动），通过桌面控制中心查看今日、7 天、30 天的使用趋势、应用排行与会话明细；到达久坐阈值时发送系统提醒，但暂停或休息提醒不会停止统计采集。
 
@@ -75,15 +81,15 @@ Stand Reminder 是一个使用 Go 编写的本地优先 Windows 使用统计工�
 - 今日各应用前台使用时长、交互 / 被动使用时长、会话次数
 - 按排名着色的应用排行与 24 小时活动时间轴（控制中心内查看）
 - 应用排除列表、数据保留天数（默认 90 天自动清理）、窗口标题默认不记录
-- 所有数据保存在本地 SQLite，不依赖任何云服务
+- 所有数据保存在本地 SQLite，不依赖任何云服务；数据目录为 `%LOCALAPPDATA%\DeskTide`（`desktide.db`）
 
 ## 从 Release 下载
 
 如果你只是想直接使用程序，推荐从 GitHub Releases 下载已经打包好的版本：
 
-[点击前往 Releases 页面](https://github.com/sheetung/stand-Reminder/releases)
+[点击前往 Releases 页面](https://github.com/sheetung/DeskTide/releases)
 
-下载后解压 zip，运行其中的 `stand-reminder.exe` 即可。
+下载后解压 zip，运行其中的 `desktide.exe` 即可。
 
 ## 本地运行
 
@@ -92,19 +98,19 @@ Stand Reminder 是一个使用 Go 编写的本地优先 Windows 使用统计工�
 
 ```bat
 npm ci --prefix desktop
-go build -ldflags="-H windowsgui -s -w" -o stand-reminder.exe .
+go build -ldflags="-H windowsgui -s -w" -o desktide.exe .
 cmd /c desktop\build-tauri.cmd
-powershell -ExecutionPolicy Bypass -File scripts\embed-icon.ps1 -ExePath .\stand-reminder.exe -IconPath .\assets\stand_reminder_black.ico
+powershell -ExecutionPolicy Bypass -File scripts\embed-icon.ps1 -ExePath .\desktide.exe -IconPath .\assets\desktide_black.ico
 ```
 
-可选：安装 Inno Setup 6 后可用 `ISCC.exe /DMyAppVersion=0.8.0 setup.iss` 生成安装包 `dist/StandReminder-0.8.0-Setup.exe`；`Compress-Archive -LiteralPath stand-reminder.exe, stand-reminder-desktop.exe -DestinationPath dist/stand-reminder-v0.8.0-windows.zip` 生成便携包。
+可选：安装 Inno Setup 6 后可用 `ISCC.exe /DMyAppVersion=0.8.0 setup.iss` 生成安装包 `dist/DeskTide-0.8.0-Setup.exe`；`Compress-Archive -LiteralPath desktide.exe, desktide-desktop.exe -DestinationPath dist/desktide-v0.8.0-windows.zip` 生成便携包。
 
 不要使用 `go run .` 或省略 `-H windowsgui`。前者用于调试，会显示控制台窗口，关闭控制台也会停止托盘程序。
 
-3. 确保 `stand-reminder.exe` 与 `stand-reminder-desktop.exe` 在同一目录，然后运行：
+3. 确保 `desktide.exe` 与 `desktide-desktop.exe` 在同一目录，然后运行：
 
 ```powershell
-.\stand-reminder.exe
+.\desktide.exe
 ```
 
 4. 程序启动后会进入系统托盘

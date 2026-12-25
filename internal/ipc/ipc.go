@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"stand-reminder/internal/app"
-	webui "stand-reminder/internal/web"
+	"desktide/internal/app"
+	webui "desktide/internal/web"
 )
 
 const maxRequestSize = 1024 * 1024

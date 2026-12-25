@@ -3,7 +3,7 @@
 
   const dayMinutes = 24 * 60;
   const slotCount = 3;
-  const paletteStorageKey = 'stand-reminder-charts-palette';
+  const paletteStorageKey = 'desktide-charts-palette';
   const colors = new Map();
   const tooltipData = new WeakMap();
   let paletteDay;

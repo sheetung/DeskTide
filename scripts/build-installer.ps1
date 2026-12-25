@@ -5,18 +5,18 @@ param(
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
-$ExePath = Join-Path $ProjectRoot "stand-reminder.exe"
-$ShellPath = Join-Path $ProjectRoot "stand-reminder-desktop.exe"
+$ExePath = Join-Path $ProjectRoot "desktide.exe"
+$ShellPath = Join-Path $ProjectRoot "desktide-desktop.exe"
 $IssPath = Join-Path $ProjectRoot "setup.iss"
 $OutputDir = Join-Path $ProjectRoot "dist"
 
 # Build Go binary
-Write-Host "Building stand-reminder.exe..." -ForegroundColor Green
+Write-Host "Building desktide.exe..." -ForegroundColor Green
 go build -ldflags="-H windowsgui -s -w" -o $ExePath .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Build the Tauri control center shell next to the Go binary.
-Write-Host "Building stand-reminder-desktop.exe..." -ForegroundColor Green
+Write-Host "Building desktide-desktop.exe..." -ForegroundColor Green
 & (Join-Path $ProjectRoot "desktop\build-tauri.cmd")
 $shellExit = $LASTEXITCODE
 if ($shellExit -ne 0) { exit $shellExit }

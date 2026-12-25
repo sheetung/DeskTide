@@ -1,4 +1,4 @@
-# Stand Reminder 多源活动检测技术方案
+# DeskTide 多源活动检测技术方案
 
 > 对应任务书：`ACTIVITY_TRACKING_REQUIREMENTS.md`
 > 状态：第一阶段设计输出，随实施进度更新。

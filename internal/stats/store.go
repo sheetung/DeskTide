@@ -13,7 +13,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"stand-reminder/internal/config"
+	"desktide/internal/config"
 )
 
 const (
@@ -151,7 +151,7 @@ func (s *Store) initSchema() error {
 			remind_after_minutes INTEGER NOT NULL DEFAULT 45,
 			idle_reset_minutes INTEGER NOT NULL DEFAULT 5,
 			check_interval_seconds INTEGER NOT NULL DEFAULT 5,
-			notification_title TEXT NOT NULL DEFAULT 'Stand Reminder',
+			notification_title TEXT NOT NULL DEFAULT 'DeskTide',
 			notification_message TEXT NOT NULL DEFAULT 'You''ve been active for a while. Time to stand up and stretch.',
 			break_duration_minutes INTEGER NOT NULL DEFAULT 10,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

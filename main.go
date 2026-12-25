@@ -3,14 +3,14 @@ package main
 import (
 	"log"
 	"os"
-	"path/filepath"
 
-	"stand-reminder/internal/app"
-	"stand-reminder/internal/deeplink"
-	"stand-reminder/internal/desktop"
-	"stand-reminder/internal/ipc"
-	"stand-reminder/internal/protocol"
-	"stand-reminder/internal/tray"
+	"desktide/internal/app"
+	"desktide/internal/appdir"
+	"desktide/internal/deeplink"
+	"desktide/internal/desktop"
+	"desktide/internal/ipc"
+	"desktide/internal/protocol"
+	"desktide/internal/tray"
 )
 
 // CurrentVersion can be overridden by the release build linker.
@@ -39,18 +39,12 @@ func main() {
 		log.Printf("failed to register deeplink handler: %v", err)
 	}
 
-	configDir, err := os.UserConfigDir()
+	// Data lives in %LOCALAPPDATA%\DeskTide; DESKTIDE_DB overrides it for tests.
+	dbPath, err := appdir.Resolve()
 	if err != nil {
-		log.Fatalf("failed to get config directory: %v", err)
+		log.Fatalf("failed to resolve data directory: %v", err)
 	}
-	appDir := filepath.Join(configDir, "Stand Reminder")
-	dbPath := filepath.Join(appDir, "stand-reminder.db")
-	// STAND_REMINDER_DB overrides the database location; used by tests and
-	// smoke runs so they never touch the user's real data.
-	if override := os.Getenv("STAND_REMINDER_DB"); override != "" {
-		dbPath = override
-		log.Printf("using database override: %s", override)
-	}
+	log.Printf("database: %s", dbPath)
 
 	application, err := app.New(dbPath, CurrentVersion)
 	if err != nil {

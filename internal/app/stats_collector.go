@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"stand-reminder/internal/activity"
-	"stand-reminder/internal/stats"
+	"desktide/internal/activity"
+	"desktide/internal/stats"
 )
 
 // statsCollector owns application-usage collection: it samples the fused

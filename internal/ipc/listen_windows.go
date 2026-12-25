@@ -8,8 +8,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"stand-reminder/internal/app"
-	"stand-reminder/internal/pipe"
+	"desktide/internal/app"
+	"desktide/internal/pipe"
 )
 
 // Listen accepts desktop-shell and notification-action clients. The default

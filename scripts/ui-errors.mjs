@@ -16,7 +16,7 @@ const status = {
   detection_mode: 'smart', idle_threshold_seconds: 60, media_compensation: true,
   media_compensation_cap_minutes: 120, app_tracking_enabled: true,
   audio_detection_enabled: false, excluded_apps: 'spotify.exe', data_retention_days: 90,
-  record_window_titles: false, notification_title: 'Stand Reminder',
+  record_window_titles: false, notification_title: 'DeskTide',
   notification_message: 'Time to stretch.', notification_error: '', locale: 'zh-CN', theme: 'system',
   paused: false, on_break: false, break_ends_at: '', updated_at: '2026-12-03T09:12:00Z',
 };

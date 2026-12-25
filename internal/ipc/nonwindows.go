@@ -2,7 +2,7 @@
 
 package ipc
 
-import "stand-reminder/internal/app"
+import "desktide/internal/app"
 
 func Listen(*app.App) error { return nil }
 

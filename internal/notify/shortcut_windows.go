@@ -22,7 +22,7 @@ func resolveNotificationTarget() (string, error) {
 	if strings.Contains(strings.ToLower(exePath), "go-build") {
 		cwd, err := os.Getwd()
 		if err == nil {
-			candidate := filepath.Join(cwd, "stand-reminder.exe")
+			candidate := filepath.Join(cwd, "desktide.exe")
 			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 				return candidate, nil
 			}
@@ -39,7 +39,8 @@ func (n *WindowsNotifier) ensureShortcut() error {
 	if err != nil {
 		return err
 	}
-	shortcutPath := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Stand Reminder.lnk")
+	programsDir := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs")
+	shortcutPath := filepath.Join(programsDir, "DeskTide.lnk")
 	// Serialize creation for the startup and test notifications, but do not
 	// make the rest of the notification code depend on mutable shared state.
 	shortcutMu.Lock()
@@ -104,12 +105,12 @@ internal struct PROPVARIANT {
     public IntPtr pointer;
     public int padding;
 }
-public static class StandReminderShortcut {
+public static class DeskTideShortcut {
     public static void Create(string shortcutPath, string targetPath, string appId) {
         var link = (IShellLinkW)new CShellLink();
         link.SetPath(targetPath);
         link.SetWorkingDirectory(System.IO.Path.GetDirectoryName(targetPath));
-        link.SetDescription("Stand Reminder notifications");
+        link.SetDescription("DeskTide notifications");
         link.SetIconLocation(targetPath, 0);
         var store = (IPropertyStore)link;
         var key = new PROPERTYKEY(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5);
@@ -120,7 +121,7 @@ public static class StandReminderShortcut {
     }
 }
 "@
-[StandReminderShortcut]::Create($env:STAND_SHORTCUT_PATH, $env:STAND_TARGET_PATH, $env:STAND_APP_ID)
+[DeskTideShortcut]::Create($env:STAND_SHORTCUT_PATH, $env:STAND_TARGET_PATH, $env:STAND_APP_ID)
 `)
 	return runPowerShellWithTimeout(script, map[string]string{
 		"STAND_SHORTCUT_PATH": shortcutPath,

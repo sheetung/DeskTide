@@ -1,8 +1,8 @@
 package deeplink
 
 import (
-	"stand-reminder/internal/desktop"
-	"stand-reminder/internal/ipc"
+	"desktide/internal/desktop"
+	"desktide/internal/ipc"
 )
 
 func ForwardAction(action string) error {

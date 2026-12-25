@@ -19,11 +19,11 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"stand-reminder/internal/pipe"
+	"desktide/internal/pipe"
 )
 
-const shellName = "stand-reminder-desktop.exe"
-const shellTitle = "Stand Reminder"
+const shellName = "desktide-desktop.exe"
+const shellTitle = "DeskTide"
 
 var (
 	user32      = windows.NewLazySystemDLL("user32.dll")
@@ -103,11 +103,11 @@ func launch(path string) error {
 	cmd := exec.Command(path)
 	environment := make([]string, 0, len(os.Environ())+1)
 	for _, value := range os.Environ() {
-		if !strings.HasPrefix(strings.ToUpper(value), "STAND_REMINDER_PIPE=") {
+		if !strings.HasPrefix(strings.ToUpper(value), "DESKTIDE_PIPE=") {
 			environment = append(environment, value)
 		}
 	}
-	cmd.Env = append(environment, "STAND_REMINDER_PIPE="+pipe.Name())
+	cmd.Env = append(environment, "DESKTIDE_PIPE="+pipe.Name())
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err := cmd.Start(); err != nil {
 		return err

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"stand-reminder/internal/activity"
+	"desktide/internal/activity"
 )
 
 func TestNormalizeMode(t *testing.T) {

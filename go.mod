@@ -1,4 +1,4 @@
-module stand-reminder
+module desktide
 
 go 1.25.0
 

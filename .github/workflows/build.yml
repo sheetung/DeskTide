@@ -48,8 +48,8 @@ jobs:
             $version = 'dev'
           }
           "version=$version" >> $env:GITHUB_OUTPUT
-          "exe_name=stand-reminder.exe" >> $env:GITHUB_OUTPUT
-          "zip_name=stand-reminder-$version-windows.zip" >> $env:GITHUB_OUTPUT
+          "exe_name=desktide.exe" >> $env:GITHUB_OUTPUT
+          "zip_name=desktide-$version-windows.zip" >> $env:GITHUB_OUTPUT
 
       - name: Build executable
         run: go build -ldflags="-H windowsgui -X main.CurrentVersion=${{ steps.meta.outputs.version }}" -o "${{ steps.meta.outputs.exe_name }}" .
@@ -71,7 +71,7 @@ jobs:
 
       - name: Embed application icon
         shell: pwsh
-        run: .\scripts\embed-icon.ps1 -ExePath "${{ steps.meta.outputs.exe_name }}" -IconPath ".\assets\stand_reminder_black.ico"
+        run: .\scripts\embed-icon.ps1 -ExePath "${{ steps.meta.outputs.exe_name }}" -IconPath ".\assets\desktide_black.ico"
 
       - name: Install Inno Setup
         if: github.ref_type == 'tag'
@@ -93,15 +93,15 @@ jobs:
       - name: Package portable version
         if: github.ref_type == 'tag'
         shell: pwsh
-        run: Compress-Archive -LiteralPath stand-reminder.exe, stand-reminder-desktop.exe -DestinationPath "dist/${{ steps.meta.outputs.zip_name }}"
+        run: Compress-Archive -LiteralPath desktide.exe, desktide-desktop.exe -DestinationPath "dist/${{ steps.meta.outputs.zip_name }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stand-reminder-${{ steps.meta.outputs.version }}-windows
+          name: desktide-${{ steps.meta.outputs.version }}-windows
           path: |
             ${{ steps.meta.outputs.exe_name }}
-            stand-reminder-desktop.exe
+            desktide-desktop.exe
             dist\*-Setup.exe
             dist\*.zip
           if-no-files-found: ignore
@@ -135,7 +135,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Stand Reminder ${{ github.ref_name }}
+          name: DeskTide ${{ github.ref_name }}
           body_path: CHANGELOG.tmp
           files: |
             dist\*-Setup.exe

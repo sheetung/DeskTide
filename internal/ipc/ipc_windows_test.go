@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"stand-reminder/internal/app"
-	"stand-reminder/internal/config"
-	webui "stand-reminder/internal/web"
+	"desktide/internal/app"
+	"desktide/internal/config"
+	webui "desktide/internal/web"
 )
 
 func TestDesktopPipeRequestsAndActions(t *testing.T) {
-	t.Setenv("STAND_REMINDER_PIPE", `\\.\pipe\StandReminder-Test-`+strings.ReplaceAll(t.Name(), "/", "-")+time.Now().Format("150405.000000000"))
+	t.Setenv("DESKTIDE_PIPE", `\\.\pipe\DeskTide-Test-`+strings.ReplaceAll(t.Name(), "/", "-")+time.Now().Format("150405.000000000"))
 	application, err := app.New(filepath.Join(t.TempDir(), "desktop-ipc.db"), "test")
 	if err != nil {
 		t.Fatal(err)

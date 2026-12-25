@@ -182,11 +182,11 @@ func runPump(p *Pump) error {
 		return syscall.GetLastError()
 	}
 
-	classNamePtr, err := syscall.UTF16PtrFromString("StandReminderActivityPump")
+	classNamePtr, err := syscall.UTF16PtrFromString("DeskTideActivityPump")
 	if err != nil {
 		return err
 	}
-	titlePtr, err := syscall.UTF16PtrFromString("Stand Reminder Activity")
+	titlePtr, err := syscall.UTF16PtrFromString("DeskTide Activity")
 	if err != nil {
 		return err
 	}
@@ -357,7 +357,7 @@ func statePump() *Pump {
 }
 
 func registerPumpClass() {
-	name := mustUTF16("StandReminderActivityPump")
+	name := mustUTF16("DeskTideActivityPump")
 	wc := wndClass{
 		lpfnWndProc:   syscall.NewCallback(wndProc),
 		lpszClassName: uintptr(unsafe.Pointer(&name[0])),

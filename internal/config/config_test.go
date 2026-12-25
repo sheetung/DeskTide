@@ -75,7 +75,7 @@ func TestValidateAcceptsValidConfig(t *testing.T) {
 		RemindAfterMinutes:   30,
 		IdleResetMinutes:     6,
 		CheckIntervalSeconds: 4,
-		NotificationTitle:    "Stand Reminder",
+		NotificationTitle:    "DeskTide",
 		NotificationMessage:  "Stretch",
 	}
 	if err := cfg.Validate(); err != nil {
